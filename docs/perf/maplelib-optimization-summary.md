@@ -20,9 +20,9 @@ This document aggregates the retained, behavior-preserving MapleLib optimization
 | `ImageFormatDetector.AnalyzeImageData` | Bounded initial RGB hash-set capacity and row-stride arithmetic | Full 12-case run completed with bounded allocations; representative 64px opaque detection measured 28.09 µs / 170.51 KB. Output and format classification remained unchanged. |
 
 The campaign reviewed the complete MapleLib function inventory. Functions without a repeatable gain, with behavior risk, or without an independent workload were left unchanged. The detailed ledger and disposable harnesses were removed after this aggregation.
-## Additional retained ledgers
+## Earlier subsystem results
 
-Earlier subsystem ledgers in `MapleLib/docs/perf/` contribute these retained results to the aggregate:
+Earlier MapleLib subsystem ledgers contributed these results to the aggregate:
 
 | Area / function | Measured gain |
 |---|---|
@@ -35,4 +35,4 @@ Earlier subsystem ledgers in `MapleLib/docs/perf/` contribute these retained res
 | WZ wildcard search | 173.0 → 124.25–124.51 µs (about 28% lower), about 87% fewer allocated bytes; no-match allocation dropped over 99.9%. |
 | WZ key bruteforce candidate filter | 239,282 ns / 17,664 B → 2.578 ns / 0 B per candidate in the measured workload; retained correctness checks cover multiple live WZ versions. |
 
-These figures are summarized from the durable subsystem reports, whose source-level review and compatibility notes remain under `MapleLib/docs/perf/`.
+These figures summarize historical subsystem reports. The detailed reports and benchmark artifacts have since been removed from the MapleLib submodule.
