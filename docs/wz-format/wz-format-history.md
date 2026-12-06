@@ -381,6 +381,11 @@ short version = GetMapleStoryVerFromExe(wzFilePath, out MapleStoryLocalisation l
 
 **Note:** Older clients (pre-v30) may use version 1.0.0.1 which cannot be parsed this way.
 
+The executable version is the center of the WZ version probe, not a lower
+bound. A newer installed client can ship WZ data packaged for an earlier patch;
+therefore `WzFile` probes outward through nearby older and newer versions until
+one satisfies the WZ header version hash and parses a sample directory.
+
 **Location:** `MapleLib/WzLib/WzFile.cs` - `GetMapleStoryVerFromExe()` method
 
 ---
