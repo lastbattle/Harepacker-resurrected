@@ -109,6 +109,7 @@ or tree walkers.
 - For commits that include `MapleGame.Client/` changes, prefix the commit subject with `[MapleGame.Client] ` (example: `[MapleGame.Client] Update client launch dialog`).
 - For commits that include `MapleGame.Runtime/` changes, prefix the commit subject with `[MapleGame.Runtime] ` (example: `[MapleGame.Runtime] Fix game state initialization`).
 - For commits that include `docs/` changes, prefix the commit subject with `[docs] ` (example: `[docs] Update WZ format overview`).
+- For commits made inside MapleLib or any other Git submodule, write the commit subject without a repository tag such as `[MapleLib] `.
 - For UI behavior changes, include manual verification steps in your summary.
 
 ## High-Risk Areas (Extra Caution)
