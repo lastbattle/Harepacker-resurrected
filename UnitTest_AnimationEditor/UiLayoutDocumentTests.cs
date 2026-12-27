@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Media;
+using CheckBox = System.Windows.Controls.CheckBox;
 using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using TreeView = System.Windows.Controls.TreeView;
 using Button = System.Windows.Controls.Button;
@@ -112,6 +114,115 @@ public sealed class UiLayoutDocumentTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
+    private static IEnumerable<T> Visuals<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T match) yield return match;
+            foreach (var node in Visuals<T>(child)) yield return node;
+        }
+    }
+
+    [Fact]
+    public void VisibilityCheckboxesIsolateArtworkAndRememberEachDialog()
+    {
+        RunOnSta(() =>
+        {
+            static WzCanvasProperty Frame(string name) => new(name)
+            {
+                PngProperty = new WzPngProperty { PNG = new System.Drawing.Bitmap(24, 16) }
+            };
+            using var image = new WzImage("Layers.img");
+            var dialog = new WzSubProperty("Dialog");
+            var group = new WzSubProperty("controls");
+            var button = new WzSubProperty("ok");
+            button.AddProperty(Frame("normal"));
+            button.AddProperty(Frame("pressed"));
+            group.AddProperty(button);
+            group.AddProperty(Frame("icon"));
+            dialog.AddProperty(Frame("background"));
+            dialog.AddProperty(group);
+            image.AddProperty(dialog);
+            image.AddProperty(Frame("Other"));
+            using var document = new UiLayoutDocument(image);
+            var asset = new AnimationAssetDescriptor { ImageName = image.Name, Category = "UI" };
+            // InputHitTest requires a presentation source. Keep the test window off the desktop.
+            var editor = new UiLayoutEditor([asset], null)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            editor.Show();
+            Assert.False(editor.ToggleAll.IsEnabled);
+            editor.ShowDocument(asset, document);
+            var tree = editor.Hierarchy;
+            tree.UpdateLayout();
+            foreach (string name in new[] { "Dialog", "controls", "ok" })
+            {
+                var item = Visuals<TreeViewItem>(tree).Single(i => ((LayoutNode)i.DataContext).Name == name);
+                item.IsExpanded = true;
+                tree.UpdateLayout();
+            }
+            CheckBox Toggle(string name) => Visuals<CheckBox>(tree).Single(c => c.DataContext is LayoutNode n && n.Name == name);
+            WpfImage Art(string name) => editor.Surface.Children.OfType<WpfImage>().Single(i => ((LayoutNode)i.Tag).Name == name);
+            void Check(string name)
+            {
+                var box = Toggle(name);
+                box.SetCurrentValue(CheckBox.IsCheckedProperty, box.IsChecked != true);
+                box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            }
+            Assert.Equal("Hide all", editor.ToggleAll.Content);
+            Assert.Equal(Visibility.Collapsed, Toggle("pressed").Visibility);
+            Assert.True(Toggle("ok").IsChecked);
+            var top = Art("ok");
+            var underneath = Art("icon");
+            editor.UpdateLayout();
+            var point = new WpfPoint(Canvas.GetLeft(top) + 4, Canvas.GetTop(top) + 4);
+            Assert.Same(top, editor.Surface.InputHitTest(point));
+            Visuals<TreeViewItem>(tree).Single(i => i.DataContext == top.Tag).IsSelected = true;
+            Assert.True(editor.ApplyButton.IsEnabled);
+            Check("ok");
+            editor.UpdateLayout();
+            Assert.Same(underneath, editor.Surface.InputHitTest(point));
+            Assert.False(editor.ApplyButton.IsEnabled);
+            Assert.Empty(editor.Surface.Children.OfType<Canvas>().Single().Children);
+            Assert.Null(Toggle("controls").IsChecked);
+            Assert.Null(Toggle("Dialog").IsChecked);
+            Assert.Equal("Show all", editor.ToggleAll.Content);
+            Check("controls");
+            Assert.Same(top, Art("ok"));
+            Assert.True(Toggle("Dialog").IsChecked);
+            Assert.True(editor.ApplyButton.IsEnabled);
+            Check("controls");
+            Assert.Equal(Visibility.Hidden, underneath.Visibility);
+            Assert.Equal(Visibility.Visible, Art("background").Visibility);
+            Assert.False(Toggle("ok").IsChecked);
+            Check("icon");
+            editor.States.SelectedItem = ButtonState.Pressed;
+            editor.Zoom.SelectedIndex = 2;
+            editor.Resolution.SelectedIndex = 1;
+            Assert.Equal(Visibility.Hidden, Art("ok").Visibility);
+            Assert.Equal(Visibility.Visible, Art("icon").Visibility);
+            editor.Roots.SelectedIndex = 1;
+            Assert.Equal(Visibility.Visible, Art("Other").Visibility);
+            Click(editor.ToggleAll);
+            Assert.Equal(Visibility.Hidden, Art("Other").Visibility);
+            editor.Roots.SelectedIndex = 0;
+            Assert.Equal(Visibility.Hidden, Art("ok").Visibility);
+            Assert.Equal(Visibility.Visible, Art("icon").Visibility);
+            Click(editor.ToggleAll);
+            Assert.All(editor.Surface.Children.OfType<WpfImage>(), i => Assert.Equal(Visibility.Visible, i.Visibility));
+            Click(editor.ToggleAll);
+            Assert.All(editor.Surface.Children.OfType<WpfImage>(), i => Assert.Equal(Visibility.Hidden, i.Visibility));
+            Assert.False(document.Dirty);
+            Assert.False(document.CanUndo);
+            editor.ShowDocument(asset, new UiLayoutDocument(image));
+            Assert.All(editor.Surface.Children.OfType<WpfImage>(), i => Assert.Equal(Visibility.Visible, i.Visibility));
+            editor.Close();
+        });
+    }
+
     private static void Drag(UiLayoutEditor editor, UIElement hit, Action move)
     {
         hit.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
@@ -148,6 +259,10 @@ public sealed class UiLayoutDocumentTests
             Assert.False(document.Dirty);
             Click(editor.RedoButton);
             Assert.Equal(new Point(22, 16), document.Corner(lt));
+            Click(editor.ToggleAll);
+            Assert.Empty(overlay.Children);
+            Click(editor.ToggleAll);
+            Assert.Contains(overlay.Children.OfType<System.Windows.Shapes.Rectangle>(), r => Equals(r.Tag, "lt"));
             Click(editor.UndoButton);
             editor.Close();
             Assert.Equal("Bounds.img", image.Name);
@@ -257,6 +372,8 @@ public sealed class UiLayoutDocumentTests
                     Assert.False(document.Dirty);
                     Click(editor.RedoButton);
                     Assert.Equal(expected, button.Origins().ToDictionary(f => f.Path, document.Origin));
+                    Click(editor.ToggleAll);
+                    Assert.Equal(Visibility.Hidden, hit.Visibility);
                     Click(editor.SaveButton);
                     Assert.False(document.Dirty);
                     editor.Close();
@@ -269,6 +386,7 @@ public sealed class UiLayoutDocumentTests
             var savedLayers = saved.Roots.SelectMany(r => r.Layers()).ToArray();
             Assert.Equal(layerCount, savedLayers.Length);
             var reopenedButton = Assert.Single(savedLayers, b => b.Path == buttonPath);
+            Assert.True(reopenedButton.IsShown);
             Assert.Equal(expected, reopenedButton.Origins().ToDictionary(f => f.Path, saved.Origin));
         }
         finally { Directory.Delete(root, true); }

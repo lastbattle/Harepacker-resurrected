@@ -8,6 +8,7 @@ using System.IO;
 using MapleLib.WzLib.WzProperties;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 
@@ -15,7 +16,7 @@ namespace HaCreator.GUI.UiLayout;
 
 internal enum ButtonState { Normal, Hover, Pressed, Disabled }
 
-internal sealed class LayoutNode
+internal sealed class LayoutNode : INotifyPropertyChanged
 {
     private static readonly string[] StateNames = ["normal", "mouseOver", "pressed", "disabled"];
     internal WzImageProperty Property { get; }
@@ -25,6 +26,36 @@ internal sealed class LayoutNode
     public List<LayoutNode> Children { get; } = [];
     internal bool IsButton => Children.Any(c => StateIndex(c.Name) == 0);
     internal string Path => Parent == null ? Name : $"{Parent.Path}/{Name}";
+
+    // Visibility belongs to this occurrence in the preview, never to the shared WZ property.
+    // Button states and their frames render as one layer, controlled by the button row.
+    public bool CanToggleVisibility => Parent == null || (!Parent.IsButton && Parent.CanToggleVisibility);
+    public bool? IsShown { get; private set; } = true;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void SetShown(bool show)
+    {
+        SetSubtreeShown(show);
+        for (var group = Parent; group != null; group = group.Parent)
+        {
+            bool? first = group.Children[0].IsShown;
+            group.UpdateShown(group.Children.All(child => child.IsShown == first) ? first : null);
+        }
+    }
+
+    private void SetSubtreeShown(bool show)
+    {
+        if (IsShown == show) return;
+        foreach (var child in Children) child.SetSubtreeShown(show);
+        UpdateShown(show);
+    }
+
+    private void UpdateShown(bool? value)
+    {
+        if (IsShown == value) return;
+        IsShown = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsShown)));
+    }
 
     private LayoutNode(WzImageProperty property, LayoutNode? parent, string name, bool alias)
     {

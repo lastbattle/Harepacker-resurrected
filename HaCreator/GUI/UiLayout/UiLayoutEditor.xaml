@@ -57,10 +57,30 @@
                     <TextBlock x:Name="Bounds" TextWrapping="Wrap" Margin="0,7,0,4"/>
                     <TextBlock TextWrapping="Wrap" Text="Drag artwork or use arrow keys. Hold Shift for 10 px. Escape cancels a drag. Cyan marks the selection, drag the amber handles to adjust lt / rb."/>
                 </StackPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" x:Name="ToggleAll" Content="Hide all" Click="ToggleAllLayers"
+                            IsEnabled="False" Margin="0" Padding="10,3" MinWidth="76"
+                            ToolTip="Show or hide every layer in this window or dialog"/>
+                    <TextBlock Text="Layers" FontWeight="SemiBold"/>
+                </DockPanel>
                 <TreeView x:Name="Hierarchy" SelectedItemChanged="TreeChanged">
                     <TreeView.ItemTemplate>
                         <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                            <TextBlock Text="{Binding Name}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <CheckBox x:Name="LayerToggle" IsChecked="{Binding IsShown, Mode=OneWay}"
+                                          VerticalAlignment="Center" Margin="0,0,6,0" Click="ToggleLayer"
+                                          AutomationProperties.Name="{Binding Name, StringFormat='Show {0}'}"
+                                          ToolTip="Show or hide this layer and its children"/>
+                                <TextBlock x:Name="LayerName" Text="{Binding Name}"/>
+                            </StackPanel>
+                            <HierarchicalDataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding CanToggleVisibility}" Value="False">
+                                    <Setter TargetName="LayerToggle" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsShown}" Value="False">
+                                    <Setter TargetName="LayerName" Property="Opacity" Value="0.6"/>
+                                </DataTrigger>
+                            </HierarchicalDataTemplate.Triggers>
                         </HierarchicalDataTemplate>
                     </TreeView.ItemTemplate>
                 </TreeView>

@@ -22,6 +22,7 @@ public partial class UiLayoutEditor : Window
     private readonly IDataSource dataSource;
     private readonly Func<MouseEventArgs, Point> pointerPosition;
     private readonly Dictionary<LayoutNode, Image> artwork = [];
+    private int unavailable;
     private readonly Canvas overlay = new();
     private LayoutNode boundsOwner;
     private string dragCorner;
@@ -141,6 +142,46 @@ public partial class UiLayoutEditor : Window
         RefreshSelection();
     }
 
+    private void ToggleLayer(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: LayoutNode layer })
+            ToggleVisibility(layer);
+    }
+
+    private void ToggleAllLayers(object sender, RoutedEventArgs e)
+    {
+        if (Roots.SelectedItem is LayoutNode root) ToggleVisibility(root);
+    }
+
+    private void ToggleVisibility(LayoutNode node)
+    {
+        if (dragStart != null)
+        {
+            dragStart = null;
+            dragCorner = null;
+            if (Surface.IsMouseCaptured) Surface.ReleaseMouseCapture();
+        }
+        node.SetShown(node.IsShown != true);
+        RefreshVisibility();
+    }
+
+    private void RefreshVisibility()
+    {
+        // Keep the original extents, stacking order and decoded images when isolating a layer.
+        int visible = 0;
+        foreach (var (layer, image) in artwork)
+        {
+            bool show = layer.IsShown == true;
+            image.Visibility = show ? Visibility.Visible : Visibility.Hidden;
+            if (show) visible++;
+        }
+        var root = Roots.SelectedItem as LayoutNode;
+        ToggleAll.IsEnabled = root != null;
+        ToggleAll.Content = root?.IsShown == true ? "Hide all" : "Show all";
+        Status.Text = $"{visible} of {artwork.Count} layers visible  •  {unavailable} unavailable  •  Dragging a button moves all its local states.";
+        RefreshSelection();
+    }
+
     private void Draw()
     {
         Surface.Children.Clear();
@@ -154,7 +195,7 @@ public partial class UiLayoutEditor : Window
         var frame = new Rectangle { Width = width, Height = height, Stroke = Brushes.SlateGray, Fill = Brushes.DarkSlateGray };
         Surface.Children.Add(frame);
         double minX = 0, minY = 0, maxX = width, maxY = height;
-        int missing = 0;
+        unavailable = 0;
         if (Roots.SelectedItem is LayoutNode root)
         {
             foreach (var layer in root.Layers().OrderBy(layer => layer.IsButton))
@@ -167,7 +208,7 @@ public partial class UiLayoutEditor : Window
                     using var bitmap = canvas.GetLinkedWzCanvasBitmap();
                     source = bitmap.ToWpfBitmap();
                 }
-                catch (Exception) { missing++; continue; }
+                catch (Exception) { unavailable++; continue; }
                 var image = new Image
                 {
                     Source = source, Width = source.PixelWidth, Height = source.PixelHeight,
@@ -188,8 +229,7 @@ public partial class UiLayoutEditor : Window
         Surface.Height = maxY + anchorY + 32;
         Place(frame, anchorX, anchorY);
         Surface.Children.Add(overlay);
-        Status.Text = $"{artwork.Count} layers  •  {missing} unavailable  •  Dragging a button moves all its local states.";
-        RefreshSelection();
+        RefreshVisibility();
     }
 
     private static void Place(UIElement element, double x, double y)
@@ -205,7 +245,7 @@ public partial class UiLayoutEditor : Window
         SaveButton.IsEnabled = document?.Dirty == true;
         UndoButton.IsEnabled = document?.CanUndo == true;
         RedoButton.IsEnabled = document?.CanRedo == true;
-        OriginX.IsEnabled = OriginY.IsEnabled = ApplyButton.IsEnabled = selected != null && document.CanMove(selected, State);
+        OriginX.IsEnabled = OriginY.IsEnabled = ApplyButton.IsEnabled = selected?.IsShown == true && document.CanMove(selected, State);
         Selection.Text = selected?.Path ?? "Select a layer";
         Bounds.Text = OriginX.Text = OriginY.Text = "";
         foreach (var (layer, image) in artwork)
@@ -213,7 +253,13 @@ public partial class UiLayoutEditor : Window
             var origin = document.Origin(layer.Preview(State));
             Place(image, anchorX - origin.X + (layer == selected ? dx : 0), anchorY - origin.Y + (layer == selected ? dy : 0));
         }
+        boundsOwner = null;
         if (selected == null) return;
+        if (selected.IsShown == false)
+        {
+            Selection.Text = selected.Path + " (hidden)";
+            return;
+        }
         var preview = selected.Preview(State);
         if (preview != null)
         {
