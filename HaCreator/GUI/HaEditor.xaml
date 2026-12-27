@@ -385,6 +385,7 @@
                         <MenuItem Header="{cutscene:CutsceneEditorText Cutscene_Title}" Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}"/>
                         <MenuItem Header="{audio:AudioWorkspaceText Title}" Click="ShowAudioStudio_Click"/>
                         <MenuItem Header="{world:WorldMapEditorText Title}" Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}"/>
+                        <MenuItem Header="UI Layout Editor…" Click="ShowUiLayout_Click"/>
                     </MenuItem>
                     <MenuItem Header="{loc:Loc Editor_Tools_EA93D6}">
                         <MenuItem Header="{loc:Loc Editor_Settings_74A883}" Command="{x:Static local:HaEditor.Settings}"/>
@@ -397,6 +398,7 @@
                         <MenuItem Header="{skill:SkillEditorText Title}" Command="{x:Static local:HaEditor.ShowSkillEditorWindow}"/>
                         <MenuItem Header="{cutscene:CutsceneEditorText Cutscene_Title}" Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}"/>
                         <MenuItem Header="{world:WorldMapEditorText Title}" Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}"/>
+                        <MenuItem Header="UI Layout Editor…" Click="ShowUiLayout_Click"/>
                     </MenuItem>
                     <MenuItem Header="{loc:Loc Editor_Help_B79CAC}">
                         <MenuItem Header="{loc:Loc Editor_Help_B79CAC}" Command="{x:Static local:HaEditor.Help}"/>

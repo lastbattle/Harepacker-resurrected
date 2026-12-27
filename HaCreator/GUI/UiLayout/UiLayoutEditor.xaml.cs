@@ -1,0 +1,376 @@
+using HaCreator.GUI.FrameAnimation;
+using MapleLib.Converters;
+using MapleLib.Img;
+using MapleLib.WzLib.Util;
+using MapleLib.WzLib.WzProperties;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+
+namespace HaCreator.GUI.UiLayout;
+
+public partial class UiLayoutEditor : Window
+{
+    private readonly AnimationAssetRepository repository = new();
+    private readonly IDataSource dataSource;
+    private readonly Func<MouseEventArgs, Point> pointerPosition;
+    private readonly Dictionary<LayoutNode, Image> artwork = [];
+    private readonly Canvas overlay = new();
+    private LayoutNode boundsOwner;
+    private string dragCorner;
+    private System.Drawing.Point cornerPosition;
+    private AnimationAssetDescriptor asset;
+    private UiLayoutDocument document;
+    private LayoutNode selected;
+    private Point? dragStart;
+    private double anchorX, anchorY;
+    private ButtonState State => (ButtonState)States.SelectedIndex;
+
+    public UiLayoutEditor() : this(new AnimationAssetRepository().GetAssets(AnimationAssetKind.UI), Program.DataSource) { }
+
+    internal UiLayoutEditor(IReadOnlyList<AnimationAssetDescriptor> assets, IDataSource source,
+        Func<MouseEventArgs, Point> position = null)
+    {
+        InitializeComponent();
+        dataSource = source;
+        pointerPosition = position ?? (e => e.GetPosition(Surface));
+        States.ItemsSource = Enum.GetValues<ButtonState>();
+        States.SelectedIndex = 0;
+        Assets.ItemsSource = assets;
+        Assets.SelectedItem = assets.FirstOrDefault(a => a.ImageName == "UIWindow2.img") ?? assets.FirstOrDefault();
+        RefreshSelection();
+        Status.Text = assets.Count == 0 ? "No UI images found in the current data source." : "Choose a UI image and click Open.";
+    }
+
+    private void OpenAsset(object sender, RoutedEventArgs e)
+    {
+        if (Assets.SelectedItem is not AnimationAssetDescriptor next || !ConfirmClose()) return;
+        try
+        {
+            var imgSource = dataSource as ImgFileSystemDataSource ?? (dataSource as HybridDataSource)?.ImgSource;
+            var loaded = imgSource != null && imgSource.ImageExists("UI", next.LookupName)
+                ? UiLayoutDocument.OpenImg(imgSource, next.LookupName)
+                : new UiLayoutDocument(repository.LoadImage(next).image ?? throw new InvalidOperationException("The UI image could not be loaded."));
+            ShowDocument(next, loaded);
+        }
+        catch (Exception ex) { Report(ex); }
+    }
+
+    internal void ShowDocument(AnimationAssetDescriptor next, UiLayoutDocument loaded)
+    {
+        var previous = document;
+        document = loaded;
+        asset = next;
+        Roots.ItemsSource = loaded.Roots;
+        Roots.SelectedIndex = 0;
+        previous?.Dispose();
+        if (loaded.Roots.Count == 0)
+        {
+            Draw();
+            Status.Text = "No canvas or bounds found in this image.";
+        }
+    }
+
+    private bool ConfirmClose()
+    {
+        if (document?.Dirty != true) return true;
+        return MessageBox.Show(this, $"Save edits to {asset.ImageName}?", Title,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
+        {
+            MessageBoxResult.Yes => SaveDocument(),
+            MessageBoxResult.No => true,
+            _ => false
+        };
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        document?.Dispose();
+        base.OnClosed(e);
+    }
+
+    private void OnClosing(object sender, CancelEventArgs e) => e.Cancel = !ConfirmClose();
+    private void Report(Exception ex) => MessageBox.Show(this, ex.Message, "UI Layout Editor", MessageBoxButton.OK, MessageBoxImage.Error);
+    private void Save(object sender, RoutedEventArgs e) => SaveDocument();
+
+    private bool SaveDocument()
+    {
+        if (document?.Dirty != true) return true;
+        try
+        {
+            using var lease = Program.BeginRuntimeAssetWrite("save UI layout");
+            document.Save(image =>
+            {
+                if (dataSource == null) Program.MarkImageUpdated("UI", image);
+                else if (!dataSource.SaveImage("UI", image, asset.LookupName))
+                    throw new InvalidOperationException($"Failed to save {asset.WzPath}.");
+            });
+            RefreshSelection();
+            Status.Text = dataSource is null or WzFileDataSource ? "Marked for WZ repacking." : $"Saved {asset.WzPath}.";
+            return true;
+        }
+        catch (Exception ex) { Report(ex); return false; }
+    }
+
+    private void RootChanged(object sender, SelectionChangedEventArgs e)
+    {
+        selected = null;
+        Hierarchy.ItemsSource = Roots.SelectedItem is LayoutNode root ? new[] { root } : null;
+        Hierarchy.UpdateLayout();
+        if (Hierarchy.ItemContainerGenerator.ContainerFromIndex(0) is TreeViewItem item) item.IsExpanded = true;
+        Draw();
+    }
+
+    private void PreviewChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (document != null) Draw();
+    }
+
+    private void TreeChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        selected = e.NewValue as LayoutNode;
+        for (var node = selected; node != null; node = node.Parent)
+            if (node.IsButton) { selected = node; break; }
+        RefreshSelection();
+    }
+
+    private void Draw()
+    {
+        Surface.Children.Clear();
+        artwork.Clear();
+        var (width, height) = Resolution.SelectedIndex switch
+        {
+            1 => (1024, 768), 2 => (1366, 768), 3 => (1920, 1080), _ => (800, 600)
+        };
+        double scale = (Zoom.SelectedIndex + 1) * 0.5;
+        Surface.LayoutTransform = new ScaleTransform(scale, scale);
+        var frame = new Rectangle { Width = width, Height = height, Stroke = Brushes.SlateGray, Fill = Brushes.DarkSlateGray };
+        Surface.Children.Add(frame);
+        double minX = 0, minY = 0, maxX = width, maxY = height;
+        int missing = 0;
+        if (Roots.SelectedItem is LayoutNode root)
+        {
+            foreach (var layer in root.Layers().OrderBy(layer => layer.IsButton))
+            {
+                var preview = layer.Preview(State);
+                if (preview?.Property is not WzCanvasProperty canvas) continue;
+                BitmapSource source;
+                try
+                {
+                    using var bitmap = canvas.GetLinkedWzCanvasBitmap();
+                    source = bitmap.ToWpfBitmap();
+                }
+                catch (Exception) { missing++; continue; }
+                var image = new Image
+                {
+                    Source = source, Width = source.PixelWidth, Height = source.PixelHeight,
+                    Tag = layer, ToolTip = preview.Path, Cursor = document.CanMove(layer, State) ? Cursors.SizeAll : Cursors.Arrow
+                };
+                var origin = document.Origin(preview);
+                minX = Math.Min(minX, -(double)origin.X);
+                minY = Math.Min(minY, -(double)origin.Y);
+                maxX = Math.Max(maxX, image.Width - origin.X);
+                maxY = Math.Max(maxY, image.Height - origin.Y);
+                artwork.Add(layer, image);
+                Surface.Children.Add(image);
+            }
+        }
+        anchorX = 32 - minX;
+        anchorY = 32 - minY;
+        Surface.Width = maxX + anchorX + 32;
+        Surface.Height = maxY + anchorY + 32;
+        Place(frame, anchorX, anchorY);
+        Surface.Children.Add(overlay);
+        Status.Text = $"{artwork.Count} layers  •  {missing} unavailable  •  Dragging a button moves all its local states.";
+        RefreshSelection();
+    }
+
+    private static void Place(UIElement element, double x, double y)
+    {
+        Canvas.SetLeft(element, x);
+        Canvas.SetTop(element, y);
+    }
+
+    private void RefreshSelection(int dx = 0, int dy = 0)
+    {
+        overlay.Children.Clear();
+        Title = document == null ? "UI Layout Editor" : $"{(document.Dirty ? "*" : "")}{asset.WzPath} — UI Layout Editor";
+        SaveButton.IsEnabled = document?.Dirty == true;
+        UndoButton.IsEnabled = document?.CanUndo == true;
+        RedoButton.IsEnabled = document?.CanRedo == true;
+        OriginX.IsEnabled = OriginY.IsEnabled = ApplyButton.IsEnabled = selected != null && document.CanMove(selected, State);
+        Selection.Text = selected?.Path ?? "Select a layer";
+        Bounds.Text = OriginX.Text = OriginY.Text = "";
+        foreach (var (layer, image) in artwork)
+        {
+            var origin = document.Origin(layer.Preview(State));
+            Place(image, anchorX - origin.X + (layer == selected ? dx : 0), anchorY - origin.Y + (layer == selected ? dy : 0));
+        }
+        if (selected == null) return;
+        var preview = selected.Preview(State);
+        if (preview != null)
+        {
+            var origin = document.Origin(preview);
+            OriginX.Text = ((long)origin.X - dx).ToString();
+            OriginY.Text = ((long)origin.Y - dy).ToString();
+            Selection.Text = preview.Path + (preview.IsAlias ? " (linked, read only)" : "");
+        }
+        if (artwork.TryGetValue(selected, out var visual))
+        {
+            double x = Canvas.GetLeft(visual), y = Canvas.GetTop(visual);
+            Outline(x, y, visual.Width, visual.Height, Brushes.Cyan);
+            overlay.Children.Add(new Line { IsHitTestVisible = false, X1 = x, X2 = x, Y2 = Surface.Height, Stroke = Brushes.LightSkyBlue });
+            overlay.Children.Add(new Line { IsHitTestVisible = false, Y1 = y, Y2 = y, X2 = Surface.Width, Stroke = Brushes.LightSkyBlue });
+        }
+        boundsOwner = preview?.Vector("lt") != null ? preview : selected;
+        if (boundsOwner.Vector("lt") is { } lt && boundsOwner.Vector("rb") is { } rb)
+        {
+            var a = dragCorner == "lt" ? cornerPosition : document.Corner(lt);
+            var b = dragCorner == "rb" ? cornerPosition : document.Corner(rb);
+            Bounds.Text = $"lt ({a.X}, {a.Y})   rb ({b.X}, {b.Y})";
+            Outline(anchorX + Math.Min(a.X, b.X), anchorY + Math.Min(a.Y, b.Y),
+                Math.Abs((double)b.X - a.X), Math.Abs((double)b.Y - a.Y), Brushes.Orange);
+            if (!boundsOwner.IsAlias)
+            {
+                AddHandle(a, "lt");
+                AddHandle(b, "rb");
+            }
+        }
+    }
+
+    private void AddHandle(System.Drawing.Point point, string name)
+    {
+        var handle = new Rectangle
+        {
+            Width = 10, Height = 10, Fill = Brushes.Orange, Stroke = Brushes.Black,
+            Cursor = Cursors.SizeNWSE, Tag = name, ToolTip = $"Drag to adjust {name}"
+        };
+        Place(handle, anchorX + point.X - 5, anchorY + point.Y - 5);
+        overlay.Children.Add(handle);
+    }
+
+    private void Outline(double x, double y, double width, double height, Brush stroke)
+    {
+        var box = new Rectangle { IsHitTestVisible = false, Width = width, Height = height, Stroke = stroke, StrokeThickness = 1.5 };
+        Place(box, x, y);
+        overlay.Children.Add(box);
+    }
+
+    // Routed input also works on an off-screen surface without an HWND to capture.
+    private bool CapturePointer() => PresentationSource.FromVisual(Surface) == null || Surface.CaptureMouse();
+
+    private void StartDrag(object sender, MouseButtonEventArgs e)
+    {
+        Surface.Focus();
+        if (e.OriginalSource is Rectangle { Tag: string corner } && CapturePointer())
+        {
+            dragCorner = corner;
+            dragStart = pointerPosition(e);
+            cornerPosition = document.Corner(boundsOwner.Vector(corner));
+            return;
+        }
+        selected = (e.OriginalSource as Image)?.Tag as LayoutNode;
+        RefreshSelection();
+        if (ApplyButton.IsEnabled && CapturePointer()) dragStart = pointerPosition(e);
+    }
+
+    private void Drag(object sender, MouseEventArgs e)
+    {
+        if (dragStart is not { } start) return;
+        var delta = pointerPosition(e) - start;
+        if (dragCorner != null)
+        {
+            var initial = document.Corner(boundsOwner.Vector(dragCorner));
+            cornerPosition = new System.Drawing.Point(
+                (int)Math.Clamp(initial.X + Math.Round(delta.X), int.MinValue, int.MaxValue),
+                (int)Math.Clamp(initial.Y + Math.Round(delta.Y), int.MinValue, int.MaxValue));
+            RefreshSelection();
+        }
+        else RefreshSelection((int)Math.Round(delta.X), (int)Math.Round(delta.Y));
+    }
+
+    private void EndDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (dragStart is not { } start) return;
+        var delta = pointerPosition(e) - start;
+        if (dragCorner != null) Drag(sender, e);
+        dragStart = null;
+        if (Surface.IsMouseCaptured) Surface.ReleaseMouseCapture();
+        if (dragCorner != null)
+        {
+            document.Resize(boundsOwner, dragCorner, cornerPosition);
+            dragCorner = null;
+            RefreshSelection();
+        }
+        else MoveSelection((int)Math.Round(delta.X), (int)Math.Round(delta.Y));
+    }
+
+    private void CancelDrag(object sender, MouseEventArgs e)
+    {
+        if (dragStart == null) return;
+        dragStart = null;
+        dragCorner = null;
+        RefreshSelection();
+    }
+
+    private void MoveSelection(int dx, int dy)
+    {
+        try { document.Move(selected, State, dx, dy); }
+        catch (OverflowException) { Status.Text = "The move exceeds the 32-bit coordinate range."; }
+        RefreshSelection();
+    }
+
+    private void ApplyOrigin(object sender, RoutedEventArgs e)
+    {
+        if (!WzParse.TryInt(OriginX.Text, out int x) || !WzParse.TryInt(OriginY.Text, out int y))
+        {
+            Status.Text = "Enter whole numbers for both origin coordinates.";
+            return;
+        }
+        var point = document.Origin(selected.Preview(State));
+        try { MoveSelection(checked(point.X - x), checked(point.Y - y)); }
+        catch (OverflowException) { Status.Text = "The move exceeds the 32-bit coordinate range."; }
+    }
+
+    private void Undo(object sender, RoutedEventArgs e) { document?.Undo(); RefreshSelection(); }
+    private void Redo(object sender, RoutedEventArgs e) { document?.Redo(); RefreshSelection(); }
+
+    private void OnKey(object sender, KeyEventArgs e)
+    {
+        if (dragStart != null)
+        {
+            if (e.Key == Key.Escape) Surface.ReleaseMouseCapture();
+            e.Handled = true;
+            return;
+        }
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (e.Key == Key.S) SaveDocument();
+            else if (e.OriginalSource is TextBox) return;
+            else if (e.Key == Key.Z) Undo(sender, e);
+            else if (e.Key == Key.Y) Redo(sender, e);
+            else return;
+            e.Handled = true;
+        }
+        else if (Surface.IsKeyboardFocused && ApplyButton.IsEnabled)
+        {
+            int step = Keyboard.Modifiers == ModifierKeys.Shift ? 10 : 1;
+            switch (e.Key)
+            {
+                case Key.Left: MoveSelection(-step, 0); break;
+                case Key.Right: MoveSelection(step, 0); break;
+                case Key.Up: MoveSelection(0, -step); break;
+                case Key.Down: MoveSelection(0, step); break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+    }
+}
