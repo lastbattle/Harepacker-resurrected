@@ -40,6 +40,7 @@ public static class HaCreatorUserSettings
     public static int defaultReactorTime;
     public static int AntiMacroScreenshotSaveLocation;
     public static float SnapDistance = 10;
+    public static int RopeFootholdSnapDistance = 16;
     public static float SignificantDistance = 10;
     public static int ScrollDistance = 90;
     public static double ScrollFactor = 1;

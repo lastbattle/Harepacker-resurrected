@@ -66,20 +66,22 @@ namespace HaCreator.MapEditor.Instance.Shapes
         public override void DoSnap()
         {
             // Lookup possible snap to foothold
-            FootholdLine closestLine = null;
+            int? closestY = null;
             double closestDistanceLine = double.MaxValue;
             foreach (FootholdLine fh in Board.BoardItems.FootholdLines)
             {
                 if (fh.FirstDot.Selected || fh.SecondDot.Selected)
                     continue;
-                if (!fh.IsWall && BetweenOrEquals(X, fh.FirstDot.X, fh.SecondDot.X, (int)UserSettings.SnapDistance) && BetweenOrEquals(Y, fh.FirstDot.Y, fh.SecondDot.Y, (int)UserSettings.SnapDistance))
+                // A ladder stays vertical. Only snap to the surface directly under its X,
+                // never to the projection of a slope beyond its endpoint.
+                if (!fh.IsWall && X >= Math.Min(fh.FirstDot.X, fh.SecondDot.X) && X <= Math.Max(fh.FirstDot.X, fh.SecondDot.X))
                 {
-                    double targetY = fh.CalculateY(X) + 2;
+                    double targetY = fh.CalculateY(X);
                     double distance = Math.Abs(targetY - Y);
-                    if (closestDistanceLine > distance)
+                    if (distance <= UserSettings.RopeFootholdSnapDistance && closestDistanceLine > distance)
                     {
                         closestDistanceLine = distance;
-                        closestLine = fh;
+                        closestY = (int)Math.Round(targetY);
                     }
                 }
             }
@@ -104,10 +106,10 @@ namespace HaCreator.MapEditor.Instance.Shapes
                 }
             }
 
-            if (closestDistanceRope >= closestDistanceLine && closestLine != null)
+            if (closestDistanceRope >= closestDistanceLine && closestY.HasValue)
             {
                 // If foothold is closer, snap to it
-                SnapMoveAllMouseBoundItems(new XNA.Point(Parent.X + Parent.BoundItems[this].X, (int)closestLine.CalculateY(X) + 2));
+                SnapMoveAllMouseBoundItems(new XNA.Point(X, closestY.Value));
             }
             else if (closestDistanceRope <= closestDistanceLine && closestRopeHint.HasValue)
             {

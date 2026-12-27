@@ -252,7 +252,13 @@ namespace HaCreator.MapEditor.Input
                 if (state == MouseState.Ropes || state == MouseState.Tooltip)
                 {
                     if (state == MouseState.Ropes)
-                        ((RopeAnchor)BoundItems.Keys.ElementAt(0)).RemoveItem(null);
+                    {
+                        // Discard the preview without turning its last cursor position into a move action.
+                        Rope preview = ((RopeAnchor)BoundItems.Keys.First()).ParentRope;
+                        ReleaseItem(preview.FirstAnchor);
+                        ReleaseItem(preview.SecondAnchor);
+                        preview.Remove(null);
+                    }
                     else
                         ((ToolTipDot)BoundItems.Keys.ElementAt(0)).ParentTooltip.RemoveItem(null);
                 }

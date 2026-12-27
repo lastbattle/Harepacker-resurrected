@@ -31,6 +31,7 @@ namespace HaCreator.GUI
             AddValue(behaviorValues, "NPC rx1 offset", "npc1", UserSettings.Npcrx1Offset); AddValue(behaviorValues, "Default mob time", "mobTime", UserSettings.defaultMobTime);
             AddValue(behaviorValues, "Default reactor time", "reactTime", UserSettings.defaultReactorTime); AddValue(behaviorValues, "Z shift", "zShift", UserSettings.zShift);
             AddValue(behaviorValues, "Snap distance", "snap", UserSettings.SnapDistance); AddValue(behaviorValues, "Scroll distance", "scrollDist", UserSettings.ScrollDistance);
+            AddValue(behaviorValues, "Ladder / rope foothold snap (px)", "ropeSnap", UserSettings.RopeFootholdSnapDistance);
             AddValue(behaviorValues, "Scroll base", "scrollBase", UserSettings.ScrollBase); AddValue(behaviorValues, "Scroll exponent", "scrollExp", UserSettings.ScrollExponentFactor);
             AddValue(behaviorValues, "Scroll factor", "scrollFactor", UserSettings.ScrollFactor); AddValue(behaviorValues, "Significant movement", "movement", UserSettings.SignificantDistance);
             fontName.Text = UserSettings.FontName; errors.IsChecked = UserSettings.ShowErrorsMessage; clip.IsChecked = UserSettings.ClipText;
@@ -75,6 +76,10 @@ namespace HaCreator.GUI
         {
             try
             {
+                decimal ropeSnap = Number("ropeSnap");
+                if (ropeSnap < 0 || ropeSnap > int.MaxValue || ropeSnap != decimal.Truncate(ropeSnap))
+                    throw new FormatException("Ladder / rope snap distance must be a non-negative whole number of pixels.");
+                UserSettings.RopeFootholdSnapDistance = (int)ropeSnap;
                 UserSettings.ShowErrorsMessage = errors.IsChecked == true; UserSettings.LineWidth = (int)Number("line"); UserSettings.DotWidth = (int)Number("dot"); MapleDot.OnDotWidthChanged();
                 UserSettings.NonActiveAlpha = (int)Number("alpha"); UserSettings.ClipText = clip.IsChecked == true; UserSettings.FixFootholdMispositions = fixFootholds.IsChecked == true;
                 UserSettings.InverseUpDown = invertLayers.IsChecked == true; UserSettings.BackupEnabled = backups.IsChecked == true; UserSettings.TabColor = Pick("tab");
