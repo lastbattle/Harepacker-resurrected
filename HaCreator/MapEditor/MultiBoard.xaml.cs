@@ -242,6 +242,11 @@ namespace HaCreator.MapEditor
             this.userObjs = new UserObjectsManager(this);
             this.SizeChanged += MultiBoard2_SizeChanged;
             this.DxContainer.Resize += DxContainer_Resize;
+            DxContainer.MouseCaptureChanged += (_, _) =>
+            {
+                if (!DxContainer.Capture)
+                    lock (this) selectedBoard?.Mouse.AutoBrush?.Finish();
+            };
         }
 
         /// <summary>
@@ -415,6 +420,34 @@ namespace HaCreator.MapEditor
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void RenderFrame()
+        {
+            if (!simulatorRenderGate.TryEnterFrame())
+                return;
+            try
+            {
+                RenderFrameCore();
+            }
+            finally
+            {
+                simulatorRenderGate.ExitFrame();
+            }
+        }
+
+        private readonly Simulation.RenderQuiescenceGate simulatorRenderGate = new();
+
+        public System.Threading.Tasks.Task PauseRenderingForSimulatorAsync()
+        {
+            DeviceReady = false;
+            return simulatorRenderGate.PauseAsync();
+        }
+
+        public void RestoreRenderingAfterSimulator(bool wasDeviceReady)
+        {
+            simulatorRenderGate.Resume();
+            DeviceReady = wasDeviceReady;
+        }
+
+        private void RenderFrameCore()
         {
             currentFrameStartTimestamp = Stopwatch.GetTimestamp();
             nextPreviewFrameTimestamp = long.MaxValue;
@@ -687,7 +720,7 @@ namespace HaCreator.MapEditor
         private BaseDXDrawableItem CreatePreviewDrawable(BoardItem item, WzImageProperty source, ref List<WzObject> usedProperties)
         {
             if (item is BackgroundInstance background)
-                return MapSimulatorLoader.CreateBackgroundFromProperty(previewTexturePool, source, background, DxDevice, ref usedProperties, background.Flip);
+                return EditorBackgroundPreviewLoader.CreateBackgroundFromProperty(previewTexturePool, source, background, DxDevice, ref usedProperties, background.Flip);
 
             List<IDXObject> frames = MapSimulatorLoader.LoadFrames(previewTexturePool, source, 0, 0, DxDevice, ref usedProperties);
             if (frames.Count == 0 || (frames.Count == 1 && frames[0].Texture != null))
@@ -982,6 +1015,7 @@ namespace HaCreator.MapEditor
                 for (int i = 0; i < list.Count; i++)
                 {
                     BoardItem item = (BoardItem)list[i];
+                    if (selectedBoard.Groups.IsBlocked(item)) continue;
                     if ((selectedBoard.EditedTypes & item.Type) != item.Type) continue;
                     if (IsPointInsideRectangle(locationVirtualPos, item.Left, item.Top, item.Right, item.Bottom) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
@@ -1006,6 +1040,7 @@ namespace HaCreator.MapEditor
                 for (int i = 0; i < list.Count; i++)
                 {
                     BoardItem item = (BoardItem)list[i];
+                    if (selectedBoard.Groups.IsBlocked(item)) continue;
                     if (IsPointInsideRectangle(locationVirtualPos, item.Left, item.Top, item.Right, item.Bottom) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
@@ -1112,6 +1147,16 @@ namespace HaCreator.MapEditor
         public event Action CloseTabRequested;
         public event EventHandler<bool> SwitchTabRequested;
         public event Action BackupCheck;
+        internal event Action<bool> AutoBrushChanged;
+
+        internal void NotifyAutoBrushChanged(Board board)
+        {
+            if (board != selectedBoard) return;
+            bool active = board?.Mouse.AutoBrush != null;
+            DxContainer.Cursor = active ? System.Windows.Forms.Cursors.Cross : System.Windows.Forms.Cursors.Default;
+            AutoBrushChanged?.Invoke(active);
+            RequestRender();
+        }
 
         /// <summary>
         /// Mouse click
@@ -1120,6 +1165,7 @@ namespace HaCreator.MapEditor
         /// <param name="e"></param>
         private void DxContainer_MouseClick(object sender, System.Windows.Forms.MouseEventArgs e)
         {
+            if (selectedBoard?.Mouse.AutoBrush != null) return;
             // We only handle right click here because left click is handled more thoroughly by up-down handlers
             if (e.Button == System.Windows.Forms.MouseButtons.Right && RightMouseClick != null)
             {
@@ -1146,6 +1192,7 @@ namespace HaCreator.MapEditor
         /// <param name="e"></param>
         private void DxContainer_MouseDoubleClick(object sender, System.Windows.Forms.MouseEventArgs e)
         {
+            if (selectedBoard?.Mouse.AutoBrush != null) return;
             if (e.Button == System.Windows.Forms.MouseButtons.Left && MouseDoubleClick != null)
             {
                 Point realPosition = new Point(e.X, e.Y);
@@ -1194,6 +1241,15 @@ namespace HaCreator.MapEditor
             }
 
             selectedBoard.Mouse.IsDown = true;
+            if (selectedBoard.Mouse.AutoBrush is { } brush)
+            {
+                if (e.Button is System.Windows.Forms.MouseButtons.Left or System.Windows.Forms.MouseButtons.Right)
+                {
+                    lock (this) brush.Begin(new Point(selectedBoard.Mouse.X, selectedBoard.Mouse.Y), e.Button == System.Windows.Forms.MouseButtons.Right);
+                    RequestRender();
+                }
+                return;
+            }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseDown != null)
             {
                 bool selectedItemHigher;
@@ -1218,6 +1274,12 @@ namespace HaCreator.MapEditor
                 return;
 
             selectedBoard.Mouse.IsDown = false;
+            if (selectedBoard.Mouse.AutoBrush is { } brush)
+            {
+                lock (this) brush.Finish();
+                RequestRender();
+                return;
+            }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseUp != null)
             {
                 Point realPosition = new Point(e.X, e.Y);
@@ -1243,6 +1305,8 @@ namespace HaCreator.MapEditor
 
             lock (this)
             {
+                if (e.Control || e.KeyCode == System.Windows.Forms.Keys.Escape)
+                    selectedBoard.Mouse.AutoBrush?.Finish();
                 if (ShortcutKeyPressed != null)
                 {
                     bool ctrl = (System.Windows.Forms.Control.ModifierKeys & System.Windows.Forms.Keys.Control) == System.Windows.Forms.Keys.Control;
@@ -1285,6 +1349,7 @@ namespace HaCreator.MapEditor
                     Point oldPos = new Point(selectedBoard.Mouse.X, selectedBoard.Mouse.Y);
                     Point newPos = new Point(PhysicalToVirtual(realPosition.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, zoom), PhysicalToVirtual(realPosition.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, zoom));
                     selectedBoard.Mouse.Move(newPos.X, newPos.Y);
+                    selectedBoard.Mouse.AutoBrush?.Continue(newPos);
 
                     if (MouseMoved != null)
                         MouseMoved.Invoke(selectedBoard, oldPos, newPos, new Point(realPosition.X, realPosition.Y));
@@ -1321,15 +1386,22 @@ namespace HaCreator.MapEditor
                 {
                     return;
                 }
-                if (!AssertLayerSelected())
+                if (selectedBoard == null || !AssertLayerSelected())
                     return;
 
                 string[] data = (string[])e.Data.GetData(DataFormats.FileDrop);
 
-                // be warned when run under visual studio. it inherits VS's scaling and VS's window location
-                System.Windows.Point p = PointToScreen(new System.Windows.Point(e.X, e.Y));
+                var client = DxContainer.PointToClient(new System.Drawing.Point(e.X, e.Y));
+                var pivot = new Point(
+                    PhysicalToVirtual(client.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, selectedBoard.Zoom),
+                    PhysicalToVirtual(client.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, selectedBoard.Zoom));
                 foreach (string file in data)
                 {
+                    if (file.EndsWith(".prefab.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        GUI.EditorPanels.PrefabBrowser.Place(selectedBoard, file, pivot);
+                        continue;
+                    }
                     System.Drawing.Bitmap bmp;
                     try
                     {
@@ -1341,9 +1413,7 @@ namespace HaCreator.MapEditor
                     }
                     if (ImageDropped != null)
                     {
-                        float zoom = selectedBoard.Zoom;
-                        ImageDropped.Invoke(selectedBoard, bmp, Path.GetFileNameWithoutExtension(file),
-                            new Point(PhysicalToVirtual((int)p.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, zoom), PhysicalToVirtual((int)p.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, zoom)));
+                        ImageDropped.Invoke(selectedBoard, bmp, Path.GetFileNameWithoutExtension(file), pivot);
                     }
                 }
             }

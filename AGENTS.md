@@ -17,6 +17,11 @@ Use it to make changes that match this codebase.
   - `UnitTest_MapSimulator`
   - `UnitTest_WzFile`
   - `UnitTest_Perf`
+  - `UnitTest_SkillEditor`
+  - `UnitTest_WorldMapEditor`
+  - `UnitTest_AnimationEditor`
+  - `UnitTest_AudioEditor`
+  - `UnitTest_MapleGame`
 - Platform: Windows
 - Current target framework in active projects: `net10.0-windows`
 
@@ -78,11 +83,33 @@ Notes:
   - Text search: `Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Extension -notin '.dll', '.exe', '.pdb', '.cache', '.resources' } | Select-String -Pattern <text>`
 - Do not change framework/runtime targets or package baselines unless requested.
 
+## MapleLib Safety Contracts
+
+MapleLib enforces library-wide safety contracts; read
+`MapleLib/docs/safety-contracts.md` before changing its parsers, serializers
+or tree walkers.
+
+- Consume trees through the tolerant surface (`GetChildOrDefault`,
+  `GetChildrenOrDefault`, `GetBytesOrEmpty`) instead of casting nodes or
+  dereferencing `WzProperties` directly.
+- Public parse entry points raise only the documented exception families;
+  `MapleLib.Tests/WzMutationContractTests.cs` pins them, so extend it when
+  adding an entry point.
+- Parse content numbers culture-invariantly through `WzParse` and compose
+  export paths only through the escaping helpers. Archive data is data, never
+  a command.
+- New `WzLib` files start with `#nullable enable`; widen existing files as
+  they are touched. The rollout state is tracked in the contracts doc.
+
 ## Git
 - When committing, include only files added or modified by the agent in this task; do not include unrelated pre-existing uncommitted changes. Every commit must include a detailed commit message body in addition to the title/subject line. The body should explain what changed, why it changed, and important implementation details or tradeoffs. Mention validation or manual verification only when it adds useful context; do not add boilerplate lines such as a build command succeeding with existing warnings or manual UI verification not being run.
 - For commits that include `HaCreator/MapSimulator/` changes, prefix the commit subject with `[HaCreator] [MapSimulator] ` (example: `[HaCreator] [MapSimulator] Update minimap render bounds`).
 - For commits that include other `HaCreator` changes, prefix the commit subject with `[HaCreator] ` (example: `[HaCreator] Update editor panel layout`).
 - For commits that include `HaRepacker` changes, prefix the commit subject with `[HaRepacker] ` (example: `[HaRepacker] Fix IMG node rename validation`).
+- For commits that include `MapleGame.Client/` changes, prefix the commit subject with `[MapleGame.Client] ` (example: `[MapleGame.Client] Update client launch dialog`).
+- For commits that include `MapleGame.Runtime/` changes, prefix the commit subject with `[MapleGame.Runtime] ` (example: `[MapleGame.Runtime] Fix game state initialization`).
+- For commits that include `docs/` changes, prefix the commit subject with `[docs] ` (example: `[docs] Update WZ format overview`).
+- For commits made inside MapleLib or any other Git submodule, write the commit subject without a repository tag such as `[MapleLib] `.
 - For UI behavior changes, include manual verification steps in your summary.
 
 ## High-Risk Areas (Extra Caution)

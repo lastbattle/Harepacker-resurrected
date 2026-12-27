@@ -255,6 +255,12 @@ MapleStory/
 - Converted to `WzFile` for compatibility with existing codebase
 
 **Decryption Flow:**
+MapleLib reads pack version 2 with Snow2 and version 4 with ChaCha20.
+Each immutable `WzMsHeader` precomputes the salt hash used in image-key
+derivation. Entry names and entry keys still contribute separately for each
+image; replacing the header selects the replacement salt hash. Decimal hash
+formatting and the encrypted disk format are unchanged.
+
 ```csharp
 // 1. Open .ms file and decrypt Snowcrypt layer
 var msFile = new WzMsFile(stream, fileName, filePath, leaveOpen: true);
@@ -374,6 +380,11 @@ short version = GetMapleStoryVerFromExe(wzFilePath, out MapleStoryLocalisation l
 ```
 
 **Note:** Older clients (pre-v30) may use version 1.0.0.1 which cannot be parsed this way.
+
+The executable version is the center of the WZ version probe, not a lower
+bound. A newer installed client can ship WZ data packaged for an earlier patch;
+therefore `WzFile` probes outward through nearby older and newer versions until
+one satisfies the WZ header version hash and parses a sample directory.
 
 **Location:** `MapleLib/WzLib/WzFile.cs` - `GetMapleStoryVerFromExe()` method
 

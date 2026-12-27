@@ -17,6 +17,8 @@ namespace HaCreator.MapEditor.Instance
     public class TileInstance : LayeredItem, ISnappable
     {
         private TileInfo baseInfo;
+        // Session-only ownership. Manual tiles and moved sprites are never erased by the brush.
+        internal (XNA.Point Cell, XNA.Point Origin)? BrushStamp { get; init; }
 
         public TileInstance(TileInfo baseInfo, Layer layer, Board board, int x, int y, int z, int zM)
             : base(board, layer, zM, x, y, z)

@@ -316,7 +316,7 @@ namespace HaCreator.MapEditor
             {
                 lock (Board.ParentControl)
                 {
-                    if (selected == value) return;
+                    if (selected == value || (value && board.Groups.IsBlocked(this))) return;
                     selected = value;
                     if (value && !board.SelectedItems.Contains(this))
                         board.SelectedItems.Add(this);

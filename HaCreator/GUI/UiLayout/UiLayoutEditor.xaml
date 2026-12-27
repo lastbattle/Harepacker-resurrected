@@ -1,0 +1,111 @@
+<Window x:Class="HaCreator.GUI.UiLayout.UiLayoutEditor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="UI Layout Editor" Width="1230" Height="820" MinWidth="900" MinHeight="550"
+        WindowStartupLocation="CenterOwner" PreviewKeyDown="OnKey" Closing="OnClosing">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Margin" Value="3,0"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="MinHeight" Value="28"/>
+        </Style>
+        <Style TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <WrapPanel DockPanel.Dock="Top" Margin="10">
+            <TextBlock Text="UI" Margin="0,0,7,0" FontWeight="Bold"/>
+            <ComboBox x:Name="Assets" Width="218" DisplayMemberPath="ImageName" TextSearch.TextPath="ImageName"
+                      SelectionChanged="AssetChanged" ToolTip="Select a UI image to load it" Margin="0,0,5,0"/>
+            <Button x:Name="SaveButton" Content="Save" Click="Save" ToolTip="Save to the active data source (Ctrl+S)"/>
+            <Button x:Name="UndoButton" Content="Undo" Click="Undo" ToolTip="Ctrl+Z"/>
+            <Button x:Name="RedoButton" Content="Redo" Click="Redo" ToolTip="Ctrl+Y"/>
+            <TextBlock Text="Frame" Margin="15,0,6,0"/>
+            <ComboBox x:Name="Resolution" Width="118" SelectionChanged="PreviewChanged" SelectedIndex="0">
+                <ComboBoxItem Content="800 × 600"/><ComboBoxItem Content="1024 × 768"/>
+                <ComboBoxItem Content="1366 × 768"/><ComboBoxItem Content="1920 × 1080"/>
+            </ComboBox>
+            <TextBlock Text="State" Margin="15,0,6,0"/>
+            <ComboBox x:Name="States" Width="96" SelectionChanged="PreviewChanged"/>
+            <TextBlock Text="Zoom" Margin="15,0,6,0"/>
+            <ComboBox x:Name="Zoom" Width="75" SelectedIndex="1" SelectionChanged="PreviewChanged">
+                <ComboBoxItem Content="50%"/><ComboBoxItem Content="100%"/>
+                <ComboBoxItem Content="150%"/><ComboBoxItem Content="200%"/>
+            </ComboBox>
+        </WrapPanel>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Margin="12,7" TextWrapping="Wrap"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="275" MinWidth="220" MaxWidth="480"/><ColumnDefinition Width="5"/><ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="10,0,5,0">
+                <TextBlock DockPanel.Dock="Top" Text="Window or dialog" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <ComboBox DockPanel.Dock="Top" x:Name="Roots" DisplayMemberPath="Name" TextSearch.TextPath="Name"
+                          IsEditable="True" IsTextSearchEnabled="True" ToolTip="Type the start of a window name"
+                          SelectionChanged="RootChanged" Margin="0,0,0,8"/>
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock x:Name="Selection" TextWrapping="Wrap" FontWeight="SemiBold" MaxHeight="48" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <TextBlock x:Name="Geometry" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#385470"/>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="Origin" Margin="0,0,6,0"/>
+                        <TextBox x:Name="OriginX" Width="50" VerticalContentAlignment="Center" ToolTip="Origin X"/>
+                        <TextBox x:Name="OriginY" Width="50" Margin="4,0" VerticalContentAlignment="Center" ToolTip="Origin Y"/>
+                        <Button x:Name="ApplyButton" Content="Apply" Click="ApplyOrigin"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="Bounds" TextWrapping="Wrap" Margin="0,7,0,4"/>
+                    <TextBlock TextWrapping="Wrap" Text="Drag artwork or use arrow keys. Hold Shift for 10 px. Escape cancels a drag. Cyan marks the selection, drag the amber handles to adjust lt / rb."/>
+                </StackPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" x:Name="ToggleAll" Content="Hide all" Click="ToggleAllLayers"
+                            IsEnabled="False" Margin="0" Padding="10,3" MinWidth="76"
+                            ToolTip="Show or hide every layer in this window or dialog"/>
+                    <Button DockPanel.Dock="Right" x:Name="Isolate" Content="Solo" Click="IsolateLayer"
+                            IsEnabled="False" Margin="0,0,5,0" Padding="9,3" ToolTip="Show only the selected layer or group"/>
+                    <TextBlock Text="Layers" FontWeight="SemiBold"/>
+                </DockPanel>
+                <TreeView x:Name="Hierarchy" SelectedItemChanged="TreeChanged">
+                    <TreeView.ItemTemplate>
+                        <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                            <StackPanel Orientation="Horizontal" Margin="0,2">
+                                <CheckBox x:Name="LayerToggle" IsChecked="{Binding IsShown, Mode=OneWay}"
+                                          VerticalAlignment="Center" Margin="0,0,6,0" Click="ToggleLayer"
+                                          AutomationProperties.Name="{Binding Name, StringFormat='Show {0}'}"
+                                          ToolTip="Show or hide this layer and its children"/>
+                                <TextBlock x:Name="LayerName" Text="{Binding Name}"/>
+                            </StackPanel>
+                            <HierarchicalDataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding CanToggleVisibility}" Value="False">
+                                    <Setter TargetName="LayerToggle" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsShown}" Value="False">
+                                    <Setter TargetName="LayerName" Property="Opacity" Value="0.6"/>
+                                </DataTrigger>
+                            </HierarchicalDataTemplate.Triggers>
+                        </HierarchicalDataTemplate>
+                    </TreeView.ItemTemplate>
+                </TreeView>
+            </DockPanel>
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
+            <DockPanel Grid.Column="2">
+                <WrapPanel DockPanel.Dock="Top" Margin="8,0,8,8" VerticalAlignment="Center">
+                    <TextBlock Text="Layout" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="Layouts" Width="235" SelectionChanged="LayoutChanged" IsEnabled="False"
+                              ToolTip="Suggested panels from native backgrounds, offsets and tabs. Game code can change which controls appear."/>
+                    <StackPanel x:Name="TabOptions" Orientation="Horizontal" Visibility="Collapsed" Margin="12,0,0,0">
+                        <TextBlock Text="Active tab" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="ActiveTab" MinWidth="54" SelectionChanged="ActiveTabChanged"/>
+                    </StackPanel>
+                </WrapPanel>
+                <ScrollViewer Background="#1D2530" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <Canvas x:Name="Surface" Background="#1D2530" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Focusable="True" MouseLeftButtonDown="StartDrag" MouseMove="Drag" MouseLeftButtonUp="EndDrag"
+                        LostMouseCapture="CancelDrag" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

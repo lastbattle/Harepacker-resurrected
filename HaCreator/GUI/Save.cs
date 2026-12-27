@@ -80,6 +80,7 @@ namespace HaCreator.GUI
             {
                 int newId = int.Parse(mapIdBox.Text);
                 saver.ChangeMapTypeAndID(newId, MapType.RegularMap); saver.SaveMapImage(); saver.UpdateMapLists();
+                GroupMetadata.Save(board, newId);
                 MessageBox.Show(this, DialogTextExtension.Format("Dialog_SavedMapId", newId));
             }
             else

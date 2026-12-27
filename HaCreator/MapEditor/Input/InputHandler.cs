@@ -340,6 +340,7 @@ namespace HaCreator.MapEditor.Input
                     case Keys.F:
                         if (ctrl)
                         {
+                            if (selectedBoard.Groups.FlipSelectedGroup()) break;
                             foreach (BoardItem item in selectedBoard.SelectedItems)
                             {
                                 if (item is IFlippable flippable)
@@ -609,6 +610,7 @@ namespace HaCreator.MapEditor.Input
                     if (!rightClickTarget.Selected)
                         ClearSelectedItems(selectedBoard);
                     rightClickTarget.Selected = true;
+                    selectedBoard.Groups.ExpandClick(rightClickTarget);
                     BoardItemContextMenu bicm = new BoardItemContextMenu(parentBoard, selectedBoard, rightClickTarget);
 
                     // be warned when run under visual studio. it inherits VS's scaling and VS's window location
@@ -749,6 +751,7 @@ namespace HaCreator.MapEditor.Input
                         else // Otherwise, mark the item as selected (if it's already selected nothing will happen) and bind it to the mouse to start drag-drop action
                         {
                             itemToSelect.Selected = true;
+                            selectedBoard.Groups.ExpandClick(itemToSelect);
                             selectedBoard.Mouse.SingleSelectStarting = true;
                             selectedBoard.Mouse.SingleSelectStart = virtualPosition;
                             //BindAllSelectedItems(selectedBoard); // not binding selected items here because we will bind them after significant movement

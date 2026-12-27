@@ -108,6 +108,7 @@ namespace HaSharedLibrary.Render.DX
         public int X { get { return _x; } }
         public int Y { get { return _y; } }
 
+        public int BoneCount => spineObject.skeleton.Bones.Count;
         public int Width { get { return (int)spineObject.skeleton.Data.Width; } }
         public int Height { get { return (int)spineObject.skeleton.Data.Height; } }
         public Texture2D Texture { get { return null; } }

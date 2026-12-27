@@ -1042,6 +1042,12 @@
 <data name="Editor_AI_Settings_2E1A45" xml:space="preserve"><value>AI 設定</value></data><data name="Editor_Animation_editor_6F43C2" xml:space="preserve"><value>アニメーションフレームエディター</value></data><data name="Editor_Animations_2D94A1" xml:space="preserve"><value>アニメーション</value></data><data name="Editor_Open_Animation_Editor_7B921E" xml:space="preserve"><value>アニメーションフレームエディターを開く</value></data>  <data name="Editor_Preview_resolution_tooltip_6B44C8" xml:space="preserve">
     <value>マッププレビューで使用する画面解像度</value>
   </data>
+  <data name="Editor_Workspaces" xml:space="preserve">
+    <value>エディター</value>
+  </data>
+  <data name="Editor_UiLayout" xml:space="preserve">
+    <value>UI レイアウトエディター…</value>
+  </data>
   <data name="Editor_Resolution_0F91A2" xml:space="preserve">
     <value>解像度</value>
   </data>

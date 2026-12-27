@@ -28,6 +28,15 @@ namespace HaCreator.MapEditor.Input
         private MapleDrawableInfo currAddedInfo;
         private BoardItem currAddedObj;
         private TileInfo[] tileRandomList;
+        internal TilesDesign.TileAutoBrush AutoBrush { get; private set; }
+
+        internal void SetAutoBrush(TilesDesign.TileAutoBrush brush)
+        {
+            SelectionMode();
+            AutoBrush = brush;
+            state = MouseState.AutoTiles;
+            Board.ParentControl.NotifyAutoBrushChanged(Board);
+        }
 
         public Mouse(Board board)
             : base(board, 0, 0)
@@ -208,7 +217,7 @@ namespace HaCreator.MapEditor.Input
                 SelectionInfo sel = board.GetUserSelectionInfo();
                 foreach (FootholdAnchor anchor in Board.BoardItems.FHAnchors)
                 {
-                    if (MultiBoard.IsPointInsideRectangle(pos, anchor.Left, anchor.Top, anchor.Right, anchor.Bottom) && anchor.CheckIfLayerSelected(sel))
+                    if (!board.Groups.IsBlocked(anchor) && MultiBoard.IsPointInsideRectangle(pos, anchor.Left, anchor.Top, anchor.Right, anchor.Bottom) && anchor.CheckIfLayerSelected(sel))
                     {
                         if (anchor.connectedLines.Count > 1)
                         {
@@ -244,6 +253,12 @@ namespace HaCreator.MapEditor.Input
         {
             lock (Board.ParentControl)
             {
+                if (AutoBrush != null)
+                {
+                    AutoBrush.Finish();
+                    AutoBrush = null;
+                    Board.ParentControl.NotifyAutoBrushChanged(Board);
+                }
                 if (currAddedObj != null)
                 {
                     currAddedObj.RemoveItem(null);
@@ -252,7 +267,13 @@ namespace HaCreator.MapEditor.Input
                 if (state == MouseState.Ropes || state == MouseState.Tooltip)
                 {
                     if (state == MouseState.Ropes)
-                        ((RopeAnchor)BoundItems.Keys.ElementAt(0)).RemoveItem(null);
+                    {
+                        // Discard the preview without turning its last cursor position into a move action.
+                        Rope preview = ((RopeAnchor)BoundItems.Keys.First()).ParentRope;
+                        ReleaseItem(preview.FirstAnchor);
+                        ReleaseItem(preview.SecondAnchor);
+                        preview.Remove(null);
+                    }
                     else
                         ((ToolTipDot)BoundItems.Keys.ElementAt(0)).ParentTooltip.RemoveItem(null);
                 }

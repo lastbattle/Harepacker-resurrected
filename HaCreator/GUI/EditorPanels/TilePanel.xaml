@@ -12,6 +12,7 @@
     <Grid Background="{StaticResource HareCanvasBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Border Style="{StaticResource HareToolbarStyle}">
@@ -30,7 +31,49 @@
                         Click="TileBrowse_Click" Content="Manage…"/>
             </Grid>
         </Border>
-        <local:AssetGallery x:Name="tileImagesContainer" Grid.Row="1"
+        <StackPanel Grid.Row="1" Margin="8,4,8,6">
+            <ToggleButton x:Name="brushToggle" Click="BrushToggle_Click" Height="34"
+                          AutomationProperties.Name="Auto-Tile Brush" Cursor="Hand"
+                          ToolTip="Toggle automatic terrain painting. Esc returns to selection.">
+                <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="chrome" Padding="10,0" CornerRadius="5" BorderThickness="1"
+                                Background="#F1F5F9" BorderBrush="#94A3B8">
+                            <DockPanel VerticalAlignment="Center" TextElement.Foreground="#334155">
+                                <TextBlock x:Name="state" DockPanel.Dock="Right" Text="OFF" FontWeight="Bold"/>
+                                <TextBlock x:Name="label" Text="Auto-Tile Brush" FontWeight="SemiBold"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="#1559B5"/>
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="#10478F"/>
+                                <Setter TargetName="state" Property="Text" Value="✓  ON"/>
+                                <Setter TargetName="state" Property="Foreground" Value="White"/>
+                                <Setter TargetName="label" Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="chrome" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="chrome" Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </ToggleButton.Template>
+            </ToggleButton>
+            <TextBlock x:Name="brushHint" Margin="1,4,0,5" TextWrapping="Wrap" FontSize="12"
+                       Text="Select a tile set to start painting."/>
+            <WrapPanel>
+                <CheckBox x:Name="brushSlopes" Content="Slopes" VerticalAlignment="Center" Margin="0,2,8,2" Click="BrushOptions_Click"/>
+                <CheckBox x:Name="brushFootholds" Content="Auto-Generate Footholds" VerticalAlignment="Center" Margin="0,2,8,2" Click="BrushOptions_Click"/>
+                <Button Content="Bake Footholds from Tiles" Click="Bake_Click" Margin="0,2,8,2"
+                        ToolTip="Generate surfaces and walls on this layer and lock them for manual edits."/>
+                <Button Content="Lock / Unlock" Click="Lock_Click" Margin="0,2,0,2"
+                        ToolTip="Toggle automatic foothold updates for the active layer."/>
+            </WrapPanel>
+        </StackPanel>
+        <local:AssetGallery x:Name="tileImagesContainer" Grid.Row="2"
                             ItemActivated="TileImagesContainer_ItemActivated"/>
     </Grid>
 </UserControl>

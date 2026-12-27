@@ -12,6 +12,7 @@ namespace HaCreator.MapEditor.Input
         Eraser,
         StaticObjectAdding,
         RandomTiles,
+        AutoTiles,
         Footholds,
         Ropes,
         Regions,

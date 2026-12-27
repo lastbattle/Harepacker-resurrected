@@ -42,6 +42,11 @@ namespace HaCreator.GUI
         public HaEditor()
         {
             InitializeComponent();
+            multiBoard.AutoBrushChanged += active =>
+            {
+                if (active) tileToolRadioButton.IsChecked = true;
+            };
+            prefabBrowser.ActiveBoard = () => hcsm?.MultiBoard.SelectedBoard;
 
             _mapExplorerSearchTimer = new System.Windows.Threading.DispatcherTimer(
                 System.Windows.Threading.DispatcherPriority.Background)
@@ -201,44 +206,19 @@ namespace HaCreator.GUI
                 SetSnappingFromShell(inspectorSnapCheckBox.IsChecked == true);
         }
 
-        private sealed class PreviewResolutionOption
-        {
-            public PreviewResolutionOption(RenderResolution resolution, string displayName)
-            {
-                Resolution = resolution;
-                DisplayName = displayName;
-            }
-
-            public RenderResolution Resolution { get; }
-            public string DisplayName { get; }
-            public override string ToString() => DisplayName;
-        }
-
         private void InitializePreviewResolutionSelector()
         {
             if (previewResolutionComboBox == null)
                 return;
 
             _syncingPreviewResolution = true;
-            previewResolutionComboBox.ItemsSource = new[]
-            {
-                new PreviewResolutionOption(RenderResolution.Res_800x600, "800 x 600"),
-                new PreviewResolutionOption(RenderResolution.Res_1024x768, "1024 x 768"),
-                new PreviewResolutionOption(RenderResolution.Res_1280x720, "1280 x 720"),
-                new PreviewResolutionOption(RenderResolution.Res_1366x768, "1366 x 768"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1080, "1920 x 1080"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1080_120PercScaled, "1920 x 1080 (120%)"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1080_150PercScaled, "1920 x 1080 (150%)"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1200, "1920 x 1200"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1200_120PercScaled, "1920 x 1200 (120%)"),
-                new PreviewResolutionOption(RenderResolution.Res_1920x1200_150PercScaled, "1920 x 1200 (150%)"),
-            };
+            previewResolutionComboBox.ItemsSource = RenderResolutionCatalog.Selectable;
 
             RenderResolution current = UserSettings.SimulateResolution;
             int selectedIndex = 0;
             for (int i = 0; i < previewResolutionComboBox.Items.Count; i++)
             {
-                if (previewResolutionComboBox.Items[i] is PreviewResolutionOption option &&
+                if (previewResolutionComboBox.Items[i] is RenderResolutionOption option &&
                     option.Resolution == current)
                 {
                     selectedIndex = i;
@@ -247,7 +227,7 @@ namespace HaCreator.GUI
             }
 
             previewResolutionComboBox.SelectedIndex = selectedIndex;
-            if (previewResolutionComboBox.SelectedItem is PreviewResolutionOption selected)
+            if (previewResolutionComboBox.SelectedItem is RenderResolutionOption selected)
                 UserSettings.SimulateResolution = selected.Resolution;
             _syncingPreviewResolution = false;
         }
@@ -256,7 +236,7 @@ namespace HaCreator.GUI
         {
             if (_syncingPreviewResolution)
                 return;
-            if (previewResolutionComboBox?.SelectedItem is PreviewResolutionOption option)
+            if (previewResolutionComboBox?.SelectedItem is RenderResolutionOption option)
                 UserSettings.SimulateResolution = option.Resolution;
         }
 
@@ -341,7 +321,7 @@ namespace HaCreator.GUI
 
         /// <summary>
         /// Switches the contextual panel to the asset family represented by the rail.
-        /// Placement mode still begins only after the user chooses an asset.
+        /// Tiles start with the automatic brush when a matching set is available.
         /// </summary>
         private void EditorTool_Checked(object sender, RoutedEventArgs e)
         {
@@ -351,6 +331,7 @@ namespace HaCreator.GUI
             }
 
             string tool = button.Tag as string;
+            if (tool != "Tile") tilePanel?.StopBrush();
             if (string.Equals(tool, "Select", StringComparison.Ordinal))
             {
                 if (toolWindowsTabControl != null && inspectorTabItem != null)
@@ -401,8 +382,11 @@ namespace HaCreator.GUI
 
             if (target != null)
             {
+                bool alreadyExpanded = target.IsExpanded;
                 target.IsExpanded = true;
                 EnsureAssetPanelInitialized(target);
+                if (target == tileExpander && alreadyExpanded && multiBoard.SelectedBoard?.Mouse.AutoBrush == null)
+                    tilePanel.StartDefaultBrush();
                 target.BringIntoView();
             }
 
@@ -416,6 +400,13 @@ namespace HaCreator.GUI
 
         private void EditorTool_Click(object sender, RoutedEventArgs e)
         {
+            if (sender == tileToolRadioButton && multiBoard?.SelectedBoard?.Mouse.AutoBrush == null)
+            {
+                toolWindowsTabControl.SelectedItem = toolboxTabItem;
+                if (tileExpander.IsExpanded) tilePanel.StartDefaultBrush();
+                else tileExpander.IsExpanded = true;
+                return;
+            }
             if (sender is not RadioButton button || !string.Equals(button.Tag as string, "Foothold", StringComparison.Ordinal))
                 return;
 
@@ -501,9 +492,18 @@ namespace HaCreator.GUI
         /// </summary>
         /// <param name="sender"></param>
         /// <param name="e"></param>
-        private void HaEditor2_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+        private bool waitingForSimulatorClose;
+        private bool simulatorCloseApproved;
+
+        private async void HaEditor2_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (!Program.Restarting && System.Windows.MessageBox.Show(
+            if (waitingForSimulatorClose)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (!simulatorCloseApproved && !Program.Restarting && System.Windows.MessageBox.Show(
                     LocExtension.Get("Editor_ConfirmQuitMessage"),
                     LocExtension.Get("Editor_QuitTitle"),
                     MessageBoxButton.YesNo,
@@ -513,6 +513,24 @@ namespace HaCreator.GUI
             }
             else
             {
+                if (hcsm?.IsSimulatorRunning == true)
+                {
+                    // Keep the dispatcher and data source alive until the game has exited
+                    // and the preview controller has restored editor rendering.
+                    e.Cancel = true;
+                    waitingForSimulatorClose = true;
+                    try
+                    {
+                        await hcsm.StopSimulatorAsync();
+                        simulatorCloseApproved = true;
+                    }
+                    finally
+                    {
+                        waitingForSimulatorClose = false;
+                    }
+                    Close();
+                    return;
+                }
                 // Thread safe without locks since reference assignment is atomic
                 Program.AbortThreads = true;
             }
@@ -1082,6 +1100,12 @@ namespace HaCreator.GUI
 
             childContent.Visibility = Visibility.Visible;
             EnsureAssetPanelInitialized(expanderSrc);
+            if (expanderSrc == tileExpander && hcsm != null)
+            {
+                // Expanding Tiles directly should also make the Select rail button actionable.
+                if (tileToolRadioButton.IsChecked == true) tilePanel.StartDefaultBrush();
+                else tileToolRadioButton.IsChecked = true;
+            }
         }
 
         private void EnsureAssetPanelInitialized(Expander expander)
@@ -1116,6 +1140,7 @@ namespace HaCreator.GUI
             Expander expanderSrc = sender as Expander;
             UIElement childContent = expanderSrc.Content as UIElement;
 
+            if (expanderSrc == tileExpander) tilePanel.StopBrush();
             childContent.Visibility = Visibility.Collapsed; // collapse when its not needed, speed up the performance here
         }
 

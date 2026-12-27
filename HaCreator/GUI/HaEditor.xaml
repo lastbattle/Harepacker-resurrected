@@ -103,14 +103,6 @@
             </Setter>
         </Style>
 
-        <Style x:Key="WorkspaceCommandButtonStyle"
-               TargetType="Button"
-               BasedOn="{StaticResource CommandButtonStyle}">
-            <Setter Property="Margin" Value="4,0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Left"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-        </Style>
-
         <Style x:Key="PrimaryCommandButtonStyle"
                TargetType="Button"
                BasedOn="{StaticResource CommandButtonStyle}">
@@ -334,7 +326,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- Compact command bar -->
-        <Border Grid.Row="0" Grid.ColumnSpan="4"
+        <Border x:Name="commandBar" Grid.Row="0" Grid.ColumnSpan="4"
                 Background="{StaticResource ChromeBrush}"
                 BorderBrush="{StaticResource DividerBrush}"
                 BorderThickness="0,0,0,1">
@@ -385,6 +377,38 @@
                         <MenuItem Header="{cutscene:CutsceneEditorText Cutscene_Title}" Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}"/>
                         <MenuItem Header="{audio:AudioWorkspaceText Title}" Click="ShowAudioStudio_Click"/>
                         <MenuItem Header="{world:WorldMapEditorText Title}" Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}"/>
+                        <MenuItem Header="{loc:Loc Editor_UiLayout}" Click="ShowUiLayout_Click"/>
+                    </MenuItem>
+                    <MenuItem x:Name="editorsMenu" AutomationProperties.Name="{loc:Loc Editor_Workspaces}">
+                        <MenuItem.Header>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Loc Editor_Workspaces}" FontWeight="SemiBold"/>
+                                <Path Margin="6,2,0,0" VerticalAlignment="Center" StrokeThickness="1.5"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=MenuItem}}"
+                                      Data="M0,0 L4,4 L8,0"/>
+                            </StackPanel>
+                        </MenuItem.Header>
+                        <MenuItem Header="{loc:Loc Editor_Quest_editor_A8BFA2}" Command="{x:Static local:HaEditor.ShowQuestEditorWindow}">
+                            <MenuItem.Icon><TextBlock Text="▤"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{loc:Loc Editor_Animation_editor_6F43C2}" Command="{x:Static local:HaEditor.ShowAnimationEditorWindow}">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7FC;"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{skill:SkillEditorText Title}" Command="{x:Static local:HaEditor.ShowSkillEditorWindow}">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8D4;"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{cutscene:CutsceneEditorText Cutscene_Title}" Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B2;"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{audio:AudioWorkspaceText Title}" Click="ShowAudioStudio_Click">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8D6;"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{world:WorldMapEditorText Title}" Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE707;"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{loc:Loc Editor_UiLayout}" Click="ShowUiLayout_Click">
+                            <MenuItem.Icon><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8A1;"/></MenuItem.Icon>
+                        </MenuItem>
                     </MenuItem>
                     <MenuItem Header="{loc:Loc Editor_Tools_EA93D6}">
                         <MenuItem Header="{loc:Loc Editor_Settings_74A883}" Command="{x:Static local:HaEditor.Settings}"/>
@@ -397,6 +421,7 @@
                         <MenuItem Header="{skill:SkillEditorText Title}" Command="{x:Static local:HaEditor.ShowSkillEditorWindow}"/>
                         <MenuItem Header="{cutscene:CutsceneEditorText Cutscene_Title}" Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}"/>
                         <MenuItem Header="{world:WorldMapEditorText Title}" Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}"/>
+                        <MenuItem Header="{loc:Loc Editor_UiLayout}" Click="ShowUiLayout_Click"/>
                     </MenuItem>
                     <MenuItem Header="{loc:Loc Editor_Help_B79CAC}">
                         <MenuItem Header="{loc:Loc Editor_Help_B79CAC}" Command="{x:Static local:HaEditor.Help}"/>
@@ -421,95 +446,16 @@
                     </Button>
                 </StackPanel>
 
-                <Border Grid.Column="2" Margin="18,0" VerticalAlignment="Center" Background="#EEF2F7" CornerRadius="5" Padding="12,6">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Foreground="{StaticResource MutedTextBrush}" Text="{loc:Loc Editor_Current_map_A6E14D}"/>
-                        <TextBlock Margin="8,0,0,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                <Border Grid.Column="2" Margin="10,0" VerticalAlignment="Center" Background="#EEF2F7" CornerRadius="5" Padding="10,6" ClipToBounds="True">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Foreground="{StaticResource MutedTextBrush}" Text="{loc:Loc Editor_Current_map_A6E14D}"/>
+                        <TextBlock x:Name="currentMapName" Margin="8,0,0,0" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                    Text="{Binding SelectedItem.Header, ElementName=tabControl1, FallbackValue=No map loaded}"/>
-                    </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Command="{x:Static local:HaEditor.ShowQuestEditorWindow}"
-                            ToolTip="{loc:Loc Editor_Open_Quest_Editor_C0AFD3}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Text="▤"/>
-                            <TextBlock Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" Text="{loc:Loc Editor_Quests_60D40D}"/>
-                        </Grid>
-                    </Button>
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Command="{x:Static local:HaEditor.ShowAnimationEditorWindow}"
-                            ToolTip="{loc:Loc Editor_Open_Animation_Editor_7B921E}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE7FC;"/>
-                            <TextBlock Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" Text="{loc:Loc Editor_Animations_2D94A1}"/>
-                        </Grid>
-                    </Button>
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Command="{x:Static local:HaEditor.ShowSkillEditorWindow}"
-                            ToolTip="{skill:SkillEditorText Title}"
-                            AutomationProperties.Name="{skill:SkillEditorText Title}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE8D4;"/>
-                            <TextBlock Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" Text="{skill:SkillEditorText CommandLabel}"/>
-                        </Grid>
-                    </Button>
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Command="{x:Static local:HaEditor.ShowCutsceneEditorWindow}"
-                            ToolTip="{cutscene:CutsceneEditorText Cutscene_Title}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE8B2;"/>
-                            <StackPanel Grid.Column="1" Margin="7,0,0,0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock VerticalAlignment="Center" Text="{cutscene:CutsceneEditorText Cutscene_CommandLabel}"/>
-                                <Border Margin="7,0,0,0"
-                                        Padding="4,1"
-                                        VerticalAlignment="Center"
-                                        Background="#E2E8F0"
-                                        CornerRadius="3">
-                                    <TextBlock FontSize="9"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource MutedTextBrush}"
-                                               Text="{cutscene:CutsceneEditorText Cutscene_EditorBadge}"/>
-                                </Border>
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Click="ShowAudioStudio_Click"
-                            ToolTip="{audio:AudioWorkspaceText Title}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE8D6;"/>
-                            <TextBlock Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" Text="{audio:AudioWorkspaceText Title}"/>
-                        </Grid>
-                    </Button>
-                    <Button Style="{StaticResource WorkspaceCommandButtonStyle}"
-                            Command="{x:Static local:HaEditor.ShowWorldMapEditorWindow}"
-                            ToolTip="{world:WorldMapEditorText Title}"
-                            AutomationProperties.Name="{world:WorldMapEditorText Title}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe MDL2 Assets" FontSize="15" Text="&#xE707;"/>
-                            <TextBlock Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" Text="{world:WorldMapEditorText Title}"/>
-                        </Grid>
-                    </Button>
                     <Button Style="{StaticResource CommandButtonStyle}" Click="ShowMapBrowser_Click" ToolTip="{loc:Loc Editor_Search_maps_and_commands_FF74F6}">
                         <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE721;"/>
                     </Button>
@@ -568,7 +514,7 @@
                     <Path Width="17" Height="20" Stretch="Fill" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                           Data="M2,1 L2,17 L6.4,13.2 L9.5,20 L12.1,18.8 L9,12.2 L15,12 Z"/>
                 </RadioButton>
-                <RadioButton GroupName="EditorTools" Tag="Tile" Checked="EditorTool_Checked"
+                <RadioButton x:Name="tileToolRadioButton" GroupName="EditorTools" Tag="Tile" Checked="EditorTool_Checked" Click="EditorTool_Click"
                              Style="{StaticResource ToolRailButtonStyle}" ToolTip="{loc:Loc Editor_Tiles_T_FE4E53}">
                     <Grid Width="19" Height="19">
                         <Rectangle Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.7"/>
@@ -1193,6 +1139,10 @@
                             <editorItems:ObjectViewerPanel x:Name="objectViewerPanelDocked"/>
                         </Border>
                     </Grid>
+                </TabItem>
+
+                <TabItem Header="Prefabs">
+                    <editorItems:PrefabBrowser x:Name="prefabBrowser"/>
                 </TabItem>
 
                 <TabItem x:Name="mapLoadErrorsTabItem" Header="{loc:Loc Editor_Issues_666067}" Visibility="Collapsed">
