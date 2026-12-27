@@ -179,9 +179,48 @@ namespace HaCreator.GUI.EditorPanels
                     MessageBox.Show("This tile set has no supported terrain sprites.", "Auto-Tile Brush");
                     return;
                 }
+                bool generate = brushFootholds.IsChecked == true;
+                if (generate && TileFootholdGenerator.Locked(board.SelectedLayer))
+                {
+                    MessageBox.Show("Footholds on this layer are locked. Unlock them or turn off Auto-Generate Footholds.", "Auto-Tile Brush");
+                    return;
+                }
                 hcsm.EnterEditMode(ItemTypes.Tiles);
-                board.Mouse.SetAutoBrush(new TileAutoBrush(board, palette, brushSlopes.IsChecked == true));
+                if (generate) board.VisibleTypes |= ItemTypes.Footholds;
+                board.Mouse.SetAutoBrush(new TileAutoBrush(board, palette, brushSlopes.IsChecked == true, generate));
                 hcsm.MultiBoard.Focus();
+            }
+        }
+
+        private void Bake_Click(object sender, RoutedEventArgs e)
+        {
+            if (hcsm?.MultiBoard.SelectedBoard is not Board board || !hcsm.MultiBoard.AssertLayerSelected()) return;
+            lock (hcsm.MultiBoard)
+            {
+                if (!TileFootholdGenerator.Locked(board.SelectedLayer))
+                {
+                    TileFootholdGenerator.Bake(board);
+                    board.VisibleTypes |= ItemTypes.Footholds;
+                    if (TileFootholdGenerator.Locked(board.SelectedLayer)) return;
+                    MessageBox.Show("No new surfaces to bake on the selected layer.", "Bake Footholds");
+                    return;
+                }
+                MessageBox.Show("Unlock the layer before baking new footholds.", "Bake Footholds");
+            }
+        }
+
+        private void Lock_Click(object sender, RoutedEventArgs e)
+        {
+            if (hcsm?.MultiBoard.SelectedBoard is not Board board || !hcsm.MultiBoard.AssertLayerSelected()) return;
+            lock (hcsm.MultiBoard)
+            {
+                bool locked = TileFootholdGenerator.Locked(board.SelectedLayer);
+                if (locked && MessageBox.Show("Allow the brush to replace generated footholds on this layer, including manual adjustments?",
+                        "Unlock Footholds", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                List<UndoRedoAction> actions = new();
+                TileFootholdGenerator.SetLocked(board, !locked, actions);
+                board.UndoRedoMan.AddUndoBatch(actions);
+                if (!locked) MessageBox.Show("Footholds on this layer are locked for manual editing.", "Lock Footholds");
             }
         }
 

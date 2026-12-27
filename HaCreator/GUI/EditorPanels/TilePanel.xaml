@@ -35,6 +35,11 @@
             <Button Content="Auto-Tile Brush" Click="StartBrush_Click" Margin="0,2,8,2"
                     ToolTip="Drag to paint. Right-drag to erase brush cells. Escape returns to selection."/>
             <CheckBox x:Name="brushSlopes" Content="Slopes" VerticalAlignment="Center" Margin="0,2,8,2"/>
+            <CheckBox x:Name="brushFootholds" Content="Auto-Generate Footholds" VerticalAlignment="Center" Margin="0,2,8,2"/>
+            <Button Content="Bake Footholds from Tiles" Click="Bake_Click" Margin="0,2,8,2"
+                    ToolTip="Generate surfaces and walls on this layer and lock them for manual edits."/>
+            <Button Content="Lock / Unlock" Click="Lock_Click" Margin="0,2,0,2"
+                    ToolTip="Toggle automatic foothold updates for the active layer."/>
         </WrapPanel>
         <local:AssetGallery x:Name="tileImagesContainer" Grid.Row="2"
                             ItemActivated="TileImagesContainer_ItemActivated"/>

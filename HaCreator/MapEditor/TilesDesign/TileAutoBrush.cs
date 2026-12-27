@@ -18,13 +18,15 @@ internal sealed class TileAutoBrush
     private readonly Dictionary<string, TileInfo> palette;
     private readonly HashSet<string> available;
     private readonly bool slopes;
+    private readonly bool footholds;
     private readonly int width, height;
     private readonly Dictionary<Point, List<TileInstance>> cells = new();
+    private readonly HashSet<Point> groupedCells = new();
     private readonly HashSet<TileInstance> added = new(), removed = new();
     private Point? previous;
     private bool erase;
 
-    internal TileAutoBrush(Board board, IEnumerable<TileInfo> variants, bool slopes)
+    internal TileAutoBrush(Board board, IEnumerable<TileInfo> variants, bool slopes, bool footholds = false)
     {
         this.board = board;
         layer = board.SelectedLayer;
@@ -32,6 +34,7 @@ internal sealed class TileAutoBrush
         palette = variants.ToDictionary(info => info.u);
         available = palette.Keys.ToHashSet();
         this.slopes = slopes;
+        this.footholds = footholds;
         var first = palette.Values.First();
         int mag = first.mag is > 0 and <= 100 ? first.mag : 1;
         width = 90 * mag;
@@ -66,10 +69,13 @@ internal sealed class TileAutoBrush
         this.erase = erase;
         // Re-index live instances so undo, deletion and a new tool session cannot leave stale cells.
         cells.Clear();
+        groupedCells.Clear();
+        var grouped = board.Groups.Roots.SelectMany(group => group.Members).ToHashSet();
         foreach (var tile in layer.Items.OfType<TileInstance>())
         {
             if (tile.PlatformNumber != platform || tile.BrushStamp is not { } stamp ||
                 stamp.Origin != new Point(tile.X, tile.Y) || tile.BoundItems.Count != 0) continue;
+            if (grouped.Contains(tile)) groupedCells.Add(stamp.Cell);
             if (!cells.TryGetValue(stamp.Cell, out var list)) cells[stamp.Cell] = list = new();
             list.Add(tile);
         }
@@ -93,6 +99,7 @@ internal sealed class TileAutoBrush
 
     private void Paint(Point cell)
     {
+        if (groupedCells.Contains(cell)) return;
         if (erase)
         {
             if (!cells.Remove(cell, out var old)) return;
@@ -105,7 +112,7 @@ internal sealed class TileAutoBrush
         for (int x = cell.X - 1; x <= cell.X + 1; x++)
         {
             var p = new Point(x, y);
-            if (!cells.TryGetValue(p, out var tiles)) continue;
+            if (groupedCells.Contains(p) || !cells.TryGetValue(p, out var tiles)) continue;
             var mask = TileAutoBrushResolver.Mask(p, cells.ContainsKey);
             var wanted = TileAutoBrushResolver.Resolve(mask, available, slopes)
                 .Select(piece => (Info: palette[piece.Category], Origin: new Point((x + piece.Column) * width, (y + piece.Row) * height))).ToList();
@@ -141,6 +148,8 @@ internal sealed class TileAutoBrush
         if (previous == null) return;
         previous = null;
         var actions = removed.Select(UndoRedoManager.ItemDeleted).Concat(added.Select(UndoRedoManager.ItemAdded)).ToList();
+        if (footholds && actions.Count != 0)
+            TileFootholdGenerator.Rebuild(board, layer, platform, actions);
         board.UndoRedoMan.AddUndoBatch(actions);
         added.Clear();
         removed.Clear();
