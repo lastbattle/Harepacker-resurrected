@@ -21,7 +21,7 @@ namespace HaCreator.MapSimulator.Managers
     /// Manages all rendering operations for the MapSimulator.
     /// Consolidates drawing logic for backgrounds, objects, entities, effects, and UI.
     /// </summary>
-    public class RenderingManager
+    public partial class RenderingManager
     {
         #region Dependencies
 
@@ -243,6 +243,25 @@ namespace HaCreator.MapSimulator.Managers
         {
             var items = front ? _backgroundsFrontArray : _backgroundsBackArray;
             if (items == null) return;
+
+            if (ActiveProfiler != null)
+            {
+                foreach (var item in items)
+                {
+                    item.Profiler = ActiveProfiler;
+                    try
+                    {
+                        item.Draw(context.SpriteBatch, context.SkeletonMeshRenderer, context.GameTime,
+                            context.MapShiftX, context.MapShiftY, context.MapCenterX, context.MapCenterY,
+                            null, context.RenderParams, context.TickCount);
+                    }
+                    finally
+                    {
+                        item.Profiler = null;
+                    }
+                }
+                return;
+            }
 
             for (int i = 0; i < items.Length; i++)
             {
@@ -981,21 +1000,24 @@ namespace HaCreator.MapSimulator.Managers
         /// Draws debug overlays for all objects
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DrawDebugOverlays(in RenderContext context)
+        public void DrawDebugOverlays(in RenderContext context, Contracts.RuntimeMapDefinition map = null)
         {
             if (!_gameState.ShowDebugMode || context.DebugTexture == null || _fontDebugValues == null)
                 return;
 
             Point mapCenter = _getMapCenter();
 
-            // Draw portal debug info
-            DrawPortalDebugInfo(context);
+            if (map != null)
+                DrawMapPhysics(in context, map);
+            if (Enabled(DebugLayers.Portals))
+                DrawPortalDebugInfo(context);
 
             // Draw reactor debug info
             DrawReactorDebugInfo(context);
 
             // Draw mob debug info
-            DrawMobDebugInfo(context);
+            if (Enabled(DebugLayers.Mobs))
+                DrawMobDebugInfo(context);
 
             // Draw NPC debug info
             DrawNpcDebugInfo(context);
@@ -1016,29 +1038,16 @@ namespace HaCreator.MapSimulator.Managers
             for (int i = 0; i < _portalsArray.Length; i++)
             {
                 PortalItem portalItem = _portalsArray[i];
-                if (!portalItem.IsVisible) continue;
+                if (portalItem?.Portal is not { } instance) continue;
+                Rectangle rect = PortalBounds(instance, context.ShiftCenter);
+                if (!rect.Intersects(new Rectangle(0, 0, context.RenderWidth, context.RenderHeight))) continue;
+                DrawBorder(context.SpriteBatch, rect, 1, Color.Cyan, null, context.DebugTexture);
 
-                RuntimePortal instance = portalItem.Portal;
-                Rectangle rect = new Rectangle(
-                    instance.X - (int)context.ShiftCenter.X - (portalItem.Width - 20),
-                    instance.Y - (int)context.ShiftCenter.Y - portalItem.Height,
-                    portalItem.Width + 40,
-                    portalItem.Height);
-
-                DrawBorder(context.SpriteBatch, rect, 1, Color.White, new Color(Color.Gray, 0.3f), context.DebugTexture);
-
-                if (portalItem.CanUpdateDebugText(context.TickCount, 1000))
+                if (portalItem.DebugText == null)
                 {
-                    _debugStringBuilder.Clear();
-                    _debugStringBuilder.Append(" x: ").Append(rect.X).Append('\n');
-                    _debugStringBuilder.Append(" y: ").Append(rect.Y).Append('\n');
-                    _debugStringBuilder.Append(" script: ").Append(instance.script).Append('\n');
-                    _debugStringBuilder.Append(" tm: ").Append(instance.tm).Append('\n');
-                    _debugStringBuilder.Append(" pt: ").Append(instance.pt).Append('\n');
-                    _debugStringBuilder.Append(" pn: ").Append(instance.pn);
-                    portalItem.DebugText = _debugStringBuilder.ToString();
+                    portalItem.DebugText = $"{instance.Name} -> {instance.TargetMapId}/{instance.TargetName}\n{instance.Type} {instance.Script}";
                 }
-                context.SpriteBatch.DrawString(_fontDebugValues, portalItem.DebugText, new Vector2(rect.X, rect.Y), Color.White);
+                context.SpriteBatch.DrawString(_fontDebugValues, portalItem.DebugText, new Vector2(rect.X, rect.Y), Color.Cyan);
             }
         }
 
@@ -1085,6 +1094,7 @@ namespace HaCreator.MapSimulator.Managers
                 RuntimeLife instance = mobItem.RuntimeLife;
                 int mobX = mobItem.CurrentX;
                 int mobY = mobItem.CurrentY;
+                DrawMobRanges(in context, mobItem, mobX, mobY);
 
                 Rectangle rect = new Rectangle(
                     mobX - (int)context.ShiftCenter.X - (mobItem.Width - 20),

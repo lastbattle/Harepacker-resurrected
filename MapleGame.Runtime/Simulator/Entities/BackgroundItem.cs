@@ -12,6 +12,7 @@ namespace HaCreator.MapSimulator.Entities
 {
     public class BackgroundItem : BaseDXDrawableItem
     {
+        internal Managers.WorldProfiler Profiler { get; set; }
         private readonly int _rx;
         private readonly int _ry;
         private int _cx;
@@ -219,6 +220,7 @@ namespace HaCreator.MapSimulator.Entities
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Draw2D(SpriteBatch sprite, SkeletonMeshRenderer skeletonRenderer, GameTime gameTime, int x, int y, IDXObject frame)
         {
+            Profiler?.RecordBackground(this, frame, x, y);
             frame.DrawBackground(sprite, skeletonRenderer, gameTime, x, y, Color, flip, null);
         }
 

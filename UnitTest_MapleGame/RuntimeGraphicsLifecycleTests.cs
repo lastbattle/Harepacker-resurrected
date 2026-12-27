@@ -6,6 +6,7 @@ using HaCreator.MapSimulator;
 using HaCreator.MapSimulator.Assets;
 using HaCreator.MapSimulator.Contracts;
 using HaCreator.MapSimulator.Pools;
+using HaCreator.MapSimulator.Managers;
 using HaCreator.MapSimulator.UI;
 using MapleLib.WzLib;
 using Microsoft.Xna.Framework;
@@ -147,6 +148,62 @@ public sealed class RuntimeGraphicsLifecycleTests
         Assert.All(probe.CandidateTextures, texture => Assert.True(texture.IsDisposed));
         Assert.True(probe.SessionGraphicsDevice.IsDisposed);
         Assert.Equal(nativeHostsBefore, NativeAntiMacroEditHost.ActiveHostCount);
+    }
+
+    [GraphicsFact]
+    public async Task ProfilerSamplesOnlyVisibleFrames()
+    {
+        using RuntimeAssetSource assets = OpenAssetSource();
+        var services = new RuntimeDataServices(assets, new SourceRuntimeAssetCatalog(assets));
+        using var provider = new RuntimeMapProvider(services);
+        using RuntimeMapDefinition map = provider.Load(100000000);
+        using var profile = new TemporaryProfileStorage();
+        OverlayProbe probe = null!;
+        Assert.True(GameSessionHost.TryStart(() =>
+        {
+            var game = new MapSimulator(map, "MapleGame debug overlay test",
+                new GameSessionOptions(profile) { ContentRootDirectory = ResolveContentRoot() }, services);
+            probe = new OverlayProbe(game);
+            game.Components.Add(probe);
+            return game;
+        }, out GameSessionHandle handle));
+
+        GameSessionResult result;
+        try { result = await handle.Completion.WaitAsync(TimeSpan.FromMinutes(3)); }
+        catch
+        {
+            handle.RequestStop();
+            await handle.Completion.WaitAsync(TimeSpan.FromSeconds(30));
+            throw;
+        }
+        Assert.Null(result.Error);
+        Assert.Equal(new[] { 0, 1, 2, 2 }, probe.Samples);
+        Assert.True(probe.WorldDraws > 0);
+        Assert.True(probe.TextureBytes > 0);
+        output.WriteLine($"World draws {probe.WorldDraws}, active RGBA8 bytes {probe.TextureBytes}");
+    }
+
+    private sealed class OverlayProbe(MapSimulator game) : DrawableGameComponent(game)
+    {
+        public List<int> Samples { get; } = new();
+        public long WorldDraws { get; private set; }
+        public long TextureBytes { get; private set; }
+
+        public override void Draw(GameTime gameTime)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var state = (GameStateManager)typeof(MapSimulator).GetField("_gameState", flags)!.GetValue(game)!;
+            var renderer = (RenderingManager)typeof(MapSimulator).GetField("_renderingManager", flags)!.GetValue(game)!;
+            var profiler = (WorldProfiler?)typeof(RenderingManager).GetField("_profiler", flags)!.GetValue(renderer);
+            Samples.Add(profiler?.Count ?? 0);
+            state.ShowDebugMode = Samples.Count < 3;
+            if (Samples.Count == 4)
+            {
+                WorldDraws = profiler?.DrawCalls ?? 0;
+                TextureBytes = profiler?.Bytes ?? 0;
+                game.Exit();
+            }
+        }
     }
 
     [GraphicsFact]

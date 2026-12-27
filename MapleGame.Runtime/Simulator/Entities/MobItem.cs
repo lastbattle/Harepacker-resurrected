@@ -134,6 +134,8 @@ namespace HaCreator.MapSimulator.Entities
         /// </summary>
         public int PoolId { get; set; } = 0;
 
+        internal bool HasAnimatedAction => _animationController?.CurrentFrames?.Count > 1;
+
         /// <summary>
         /// Current animation action being played
         /// </summary>

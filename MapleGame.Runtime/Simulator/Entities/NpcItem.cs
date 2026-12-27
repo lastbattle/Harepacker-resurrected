@@ -222,6 +222,8 @@ namespace HaCreator.MapSimulator.Entities
             _animationController?.SetAction(action);
         }
 
+        internal bool HasAnimatedAction => _animationController?.CurrentFrames?.Count > 1;
+
         /// <summary>
         /// Gets the current animation action
         /// </summary>

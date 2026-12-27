@@ -799,6 +799,9 @@ namespace HaCreator.MapSimulator
                 }
 
 
+                if (_gameState.ShowDebugMode)
+                    _renderingManager.ToggleDebugLayers(newKeyboardState, _oldKeyboardState);
+
                 // Toggle mob movement with F6
                 if (newKeyboardState.IsKeyUp(Keys.F6) && _oldKeyboardState.IsKeyDown(Keys.F6))
                 {

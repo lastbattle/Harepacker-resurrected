@@ -209,6 +209,7 @@ namespace HaSharedLibrary.Render.DX
         public int Delay => delay;
         public int X => _x;
         public int Y => _y;
+        public int BoneCount => spineObject.Skeleton.Bones.Count;
         public int Width => spineObject.Width;
         public int Height => spineObject.Height;
         public Texture2D Texture => null;

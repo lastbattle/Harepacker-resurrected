@@ -68,16 +68,10 @@ namespace HaCreator.MapSimulator
                 LogStartupCheckpoint("First Draw entered");
             }
 
-            float frameRate = 1 / (float)gameTime.ElapsedGameTime.TotalSeconds;
             int TickCount = currTickCount;
-            //float delta = gameTime.ElapsedGameTime.Milliseconds / 1000f;
-
-
-            MouseState mouseState = this._oldMouseState;
-            int mouseXRelativeToMap = mouseState.X - mapShiftX;
-            int mouseYRelativeToMap = mouseState.Y - mapShiftY;
-            //System.Diagnostics.Debug.WriteLine("Mouse relative to map: X {0}, Y {1}", mouseXRelativeToMap, mouseYRelativeToMap);
-
+            MouseState mouseState = _oldMouseState;
+            bool profile = _gameState.ShowDebugMode && !_screenshotManager.TakeScreenshot &&
+                _renderingManager.Enabled(DebugLayers.Profiler);
 
             // The coordinates of the map's center point, obtained from _runtimeMapDefinition.CenterPoint
 
@@ -129,6 +123,9 @@ namespace HaCreator.MapSimulator
                 mapShiftX, mapShiftY, mapCenterX, mapCenterY,
                 _renderParams, TickCount, _debugBoundaryTexture);
 
+
+            if (profile)
+                _renderingManager.BeginProfile(in renderContext);
 
             // World rendering via RenderingManager
             _renderingManager.DrawBackgrounds(in renderContext, false); // back background
@@ -206,7 +203,9 @@ namespace HaCreator.MapSimulator
 
             // Debug overlays (separate pass - only runs when debug mode is on)
 
-            _renderingManager.DrawDebugOverlays(in renderContext);
+            if (profile)
+                _renderingManager.EndProfile(in renderContext);
+            _renderingManager.DrawDebugOverlays(in renderContext, _runtimeMapDefinition);
 
 
 
@@ -288,21 +287,11 @@ namespace HaCreator.MapSimulator
             }
             
 
-            if (!_screenshotManager.TakeScreenshot && _gameState.ShowDebugMode)
+            if (profile)
             {
-                _debugStringBuilder.Clear();
-                _debugStringBuilder.Append("FPS: ").Append(frameRate).Append('\n');
-                _debugStringBuilder.Append("Cursor: X ").Append(mouseState.X).Append(", Y ").Append(mouseState.Y).Append('\n');
-                _debugStringBuilder.Append("Relative cursor: X ").Append(mouseXRelativeToMap).Append(", Y ").Append(mouseYRelativeToMap);
-
-
-                _spriteBatch.DrawString(_fontDebugValues, _debugStringBuilder,
-
-                    new Vector2(Width - 270, 10), Color.White); // use the original width to render text
-
+                Vector2 cursor = Vector2.Transform(new Vector2(mouseState.X, mouseState.Y), Matrix.Invert(effectMatrix));
+                _renderingManager.DrawProfile(in renderContext, cursor + shiftCenter, _debugStringBuilder);
             }
-
-
 
             // Draw chat messages and input box
             if (!_gameState.HideUIMode)
@@ -338,6 +327,8 @@ namespace HaCreator.MapSimulator
             }
             finally
             {
+                if (profile)
+                    _renderingManager.ActiveProfiler = null;
                 _spriteBatch.End();
             }
 
