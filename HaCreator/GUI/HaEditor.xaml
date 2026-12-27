@@ -514,7 +514,7 @@
                     <Path Width="17" Height="20" Stretch="Fill" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
                           Data="M2,1 L2,17 L6.4,13.2 L9.5,20 L12.1,18.8 L9,12.2 L15,12 Z"/>
                 </RadioButton>
-                <RadioButton GroupName="EditorTools" Tag="Tile" Checked="EditorTool_Checked"
+                <RadioButton x:Name="tileToolRadioButton" GroupName="EditorTools" Tag="Tile" Checked="EditorTool_Checked" Click="EditorTool_Click"
                              Style="{StaticResource ToolRailButtonStyle}" ToolTip="{loc:Loc Editor_Tiles_T_FE4E53}">
                     <Grid Width="19" Height="19">
                         <Rectangle Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.7"/>

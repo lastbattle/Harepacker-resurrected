@@ -42,6 +42,10 @@ namespace HaCreator.GUI
         public HaEditor()
         {
             InitializeComponent();
+            multiBoard.AutoBrushChanged += active =>
+            {
+                if (active) tileToolRadioButton.IsChecked = true;
+            };
             prefabBrowser.ActiveBoard = () => hcsm?.MultiBoard.SelectedBoard;
 
             _mapExplorerSearchTimer = new System.Windows.Threading.DispatcherTimer(
@@ -317,7 +321,7 @@ namespace HaCreator.GUI
 
         /// <summary>
         /// Switches the contextual panel to the asset family represented by the rail.
-        /// Placement mode still begins only after the user chooses an asset.
+        /// Tiles start with the automatic brush when a matching set is available.
         /// </summary>
         private void EditorTool_Checked(object sender, RoutedEventArgs e)
         {
@@ -327,6 +331,7 @@ namespace HaCreator.GUI
             }
 
             string tool = button.Tag as string;
+            if (tool != "Tile") tilePanel?.StopBrush();
             if (string.Equals(tool, "Select", StringComparison.Ordinal))
             {
                 if (toolWindowsTabControl != null && inspectorTabItem != null)
@@ -377,8 +382,11 @@ namespace HaCreator.GUI
 
             if (target != null)
             {
+                bool alreadyExpanded = target.IsExpanded;
                 target.IsExpanded = true;
                 EnsureAssetPanelInitialized(target);
+                if (target == tileExpander && alreadyExpanded && multiBoard.SelectedBoard?.Mouse.AutoBrush == null)
+                    tilePanel.StartDefaultBrush();
                 target.BringIntoView();
             }
 
@@ -392,6 +400,13 @@ namespace HaCreator.GUI
 
         private void EditorTool_Click(object sender, RoutedEventArgs e)
         {
+            if (sender == tileToolRadioButton && multiBoard?.SelectedBoard?.Mouse.AutoBrush == null)
+            {
+                toolWindowsTabControl.SelectedItem = toolboxTabItem;
+                if (tileExpander.IsExpanded) tilePanel.StartDefaultBrush();
+                else tileExpander.IsExpanded = true;
+                return;
+            }
             if (sender is not RadioButton button || !string.Equals(button.Tag as string, "Foothold", StringComparison.Ordinal))
                 return;
 
@@ -1085,6 +1100,12 @@ namespace HaCreator.GUI
 
             childContent.Visibility = Visibility.Visible;
             EnsureAssetPanelInitialized(expanderSrc);
+            if (expanderSrc == tileExpander && hcsm != null)
+            {
+                // Expanding Tiles directly should also make the Select rail button actionable.
+                if (tileToolRadioButton.IsChecked == true) tilePanel.StartDefaultBrush();
+                else tileToolRadioButton.IsChecked = true;
+            }
         }
 
         private void EnsureAssetPanelInitialized(Expander expander)
@@ -1119,6 +1140,7 @@ namespace HaCreator.GUI
             Expander expanderSrc = sender as Expander;
             UIElement childContent = expanderSrc.Content as UIElement;
 
+            if (expanderSrc == tileExpander) tilePanel.StopBrush();
             childContent.Visibility = Visibility.Collapsed; // collapse when its not needed, speed up the performance here
         }
 

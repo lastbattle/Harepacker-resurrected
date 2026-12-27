@@ -1,9 +1,15 @@
 # Painting terrain
 
-On the Tiles toolbar, select a tile set and click **Auto-Tile Brush**. Use an empty
-layer or the layer's current set. Drag to paint, right-drag to erase and press Esc
-to leave the tool. Each drag is one undo operation. Enable **Slopes** before
-starting to round one-cell steps with matching diagonal neighbors.
+Choose **Tiles** or expand the Tiles panel. **Auto-Tile Brush** starts by default
+with the current layer's tile set. On an empty layer, choose a set to begin.
+The blue **✓ ON** button, crosshair and highlighted cell indicate active painting.
+Drag to paint and right-drag to erase. The cell turns red while erasing.
+Each drag is one undo operation. Toggle **Slopes** to round one-cell steps
+with matching diagonal neighbors.
+
+Click the brush again to switch it off, choose an individual tile for manual
+placement, or press Esc to return to selection. Reopening Tiles starts the brush
+again. Opening a map alone leaves the editor in selection mode.
 
 The grid starts at world (0, 0) and uses 90 × 60 pixels times the set's magnification.
 Fills, edge overlays and corners use separate native tile records. Only untouched

@@ -62,6 +62,14 @@ internal sealed class TileAutoBrush
 
     private Point Cell(Point world) => new((int)Math.Floor((double)world.X / width), (int)Math.Floor((double)world.Y / height));
 
+    internal Rectangle PreviewBounds(Point world)
+    {
+        var cell = Cell(world);
+        return new Rectangle(cell.X * width, cell.Y * height, width, height);
+    }
+
+    internal bool IsErasing => previous.HasValue && erase;
+
     internal void Begin(Point world, bool erase)
     {
         Finish();

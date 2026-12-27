@@ -1,5 +1,6 @@
 using HaCreator.MapEditor;
 using HaCreator.MapEditor.Info;
+using HaCreator.MapEditor.Input;
 using HaCreator.MapEditor.TilesDesign;
 using HaCreator.MapEditor.UndoRedo;
 using HaCreator.Wz;
@@ -20,6 +21,7 @@ namespace HaCreator.GUI.EditorPanels
         private HaCreatorStateManager hcsm;
         private HotSwapRefreshService hotSwapService;
         private bool isSelectingTileSet;
+        private bool brushRequested;
 
         public TilePanel()
         {
@@ -33,9 +35,10 @@ namespace HaCreator.GUI.EditorPanels
         {
             hcsm = stateManager;
             hcsm.SetTilePanel(this);
+            hcsm.MultiBoard.AutoBrushChanged += ShowBrushState;
             tileSetList.ItemsSource = Program.InfoManager.TileSets.Keys.OrderBy(name => name).ToList();
 
-            string activeTileSet = hcsm.MultiBoard.SelectedBoard?.SelectedLayer?.tS;
+            string activeTileSet = hcsm.MultiBoard.SelectedBoard is { SelectedLayerIndex: >= 0 } board ? board.SelectedLayer.tS : null;
             if (activeTileSet != null)
                 SetSelectedTileSet(activeTileSet);
         }
@@ -98,13 +101,17 @@ namespace HaCreator.GUI.EditorPanels
             tileSetList.SelectedItem = tileSet;
             isSelectingTileSet = false;
             LoadTileSetList();
+            if (brushRequested) ActivateBrush();
         }
 
         private void TileSetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             SelectedIndexChanged?.Invoke(sender, EventArgs.Empty);
             if (!isSelectingTileSet)
+            {
                 LoadTileSetList();
+                if (brushRequested) ActivateBrush();
+            }
         }
 
         public void LoadTileSetList()
@@ -163,29 +170,106 @@ namespace HaCreator.GUI.EditorPanels
             }
         }
 
-        private void StartBrush_Click(object sender, RoutedEventArgs e)
+        private void ShowBrushState(bool active)
         {
-            if (hcsm?.MultiBoard.SelectedBoard is not Board board || !hcsm.MultiBoard.AssertLayerSelected()) return;
+            brushRequested = active;
+            brushToggle.IsChecked = active;
+            brushHint.Text = active
+                ? "Drag to paint · Right-drag to erase · Esc to exit"
+                : "Choose a tile below for manual placement.";
+        }
+
+        internal void StopBrush()
+        {
+            if (hcsm?.MultiBoard.SelectedBoard is Board board && board.Mouse.AutoBrush != null)
+            {
+                board.Mouse.SelectionMode();
+                hcsm.ExitEditMode();
+            }
+            ShowBrushState(false);
+        }
+
+        private void BrushToggle_Click(object sender, RoutedEventArgs e)
+        {
+            if (brushToggle.IsChecked == true) ActivateBrush();
+            else StopBrush();
+        }
+
+        private void BrushOptions_Click(object sender, RoutedEventArgs e)
+        {
+            if (brushRequested) ActivateBrush();
+        }
+
+        internal void StartDefaultBrush()
+        {
+            if (hcsm?.MultiBoard.SelectedBoard is Board board)
+            {
+                if (board.Mouse.State != MouseState.Selection)
+                {
+                    board.Mouse.SelectionMode();
+                    hcsm.ExitEditMode();
+                }
+                if (board.SelectedLayerIndex >= 0 && board.SelectedLayer.tS is string set &&
+                    !Equals(tileSetList.SelectedItem, set))
+                {
+                    brushRequested = true;
+                    RefreshBrushForLayer(set);
+                    return;
+                }
+            }
+            ActivateBrush();
+        }
+
+        internal void RefreshBrushForLayer(string tileSet)
+        {
+            if (tileSet != null && Program.InfoManager.TileSets.ContainsKey(tileSet))
+                SetSelectedTileSet(tileSet);
+            else if (brushRequested)
+                ActivateBrush();
+        }
+
+        private void ActivateBrush()
+        {
+            if (hcsm == null) return;
             lock (hcsm.MultiBoard)
             {
-                if (tileSetList.SelectedItem is not string set || board.SelectedLayer.tS is string current && current != set)
+                void WaitForSet(string hint)
                 {
-                    MessageBox.Show("Select a tile set matching the active layer, or use an empty layer.", "Auto-Tile Brush");
+                    StopBrush();
+                    brushRequested = true;
+                    brushHint.Text = hint;
+                }
+
+                if (hcsm.MultiBoard.SelectedBoard is not Board { SelectedLayerIndex: >= 0 } board)
+                {
+                    WaitForSet("Select a map layer to start painting.");
+                    return;
+                }
+                if (tileSetList.SelectedItem is not string set)
+                {
+                    WaitForSet("Choose a tile set to start painting automatically.");
+                    return;
+                }
+                if (board.SelectedLayer.tS is string current && current != set)
+                {
+                    WaitForSet($"Choose {current} for this layer or switch to an empty layer.");
                     return;
                 }
                 var palette = TileAutoBrush.LoadPalette(set).ToArray();
                 if (palette.Length == 0)
                 {
-                    MessageBox.Show("This tile set has no supported terrain sprites.", "Auto-Tile Brush");
+                    WaitForSet("Choose a tile set with terrain sprites.");
                     return;
                 }
                 bool generate = brushFootholds.IsChecked == true;
                 if (generate && TileFootholdGenerator.Locked(board.SelectedLayer))
                 {
-                    MessageBox.Show("Footholds on this layer are locked. Unlock them or turn off Auto-Generate Footholds.", "Auto-Tile Brush");
+                    WaitForSet("Unlock this layer or turn off Auto-Generate Footholds.");
                     return;
                 }
                 hcsm.EnterEditMode(ItemTypes.Tiles);
+                if (board.Mouse.AutoBrush != null && !generate)
+                    board.VisibleTypes = ApplicationSettings.theoreticalVisibleTypes | ItemTypes.Tiles;
                 if (generate) board.VisibleTypes |= ItemTypes.Footholds;
                 board.Mouse.SetAutoBrush(new TileAutoBrush(board, palette, brushSlopes.IsChecked == true, generate));
                 hcsm.MultiBoard.Focus();
@@ -201,6 +285,7 @@ namespace HaCreator.GUI.EditorPanels
                 {
                     TileFootholdGenerator.Bake(board);
                     board.VisibleTypes |= ItemTypes.Footholds;
+                    if (brushRequested && brushFootholds.IsChecked == true) ActivateBrush();
                     if (TileFootholdGenerator.Locked(board.SelectedLayer)) return;
                     MessageBox.Show("No new surfaces to bake on the selected layer.", "Bake Footholds");
                     return;
@@ -220,6 +305,7 @@ namespace HaCreator.GUI.EditorPanels
                 List<UndoRedoAction> actions = new();
                 TileFootholdGenerator.SetLocked(board, !locked, actions);
                 board.UndoRedoMan.AddUndoBatch(actions);
+                if (brushRequested) ActivateBrush();
                 if (!locked) MessageBox.Show("Footholds on this layer are locked for manual editing.", "Lock Footholds");
             }
         }
@@ -253,6 +339,7 @@ namespace HaCreator.GUI.EditorPanels
                     hcsm.MultiBoard.SelectedBoard.UndoRedoMan.AddUndoBatch(actions);
                 }
 
+                StopBrush();
                 hcsm.EnterEditMode(ItemTypes.Tiles);
                 if (e.Item.Tag is TileInfo[] infos)
                     hcsm.MultiBoard.SelectedBoard.Mouse.SetRandomTilesMode(infos);

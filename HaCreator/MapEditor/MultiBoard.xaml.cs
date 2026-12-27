@@ -1147,6 +1147,16 @@ namespace HaCreator.MapEditor
         public event Action CloseTabRequested;
         public event EventHandler<bool> SwitchTabRequested;
         public event Action BackupCheck;
+        internal event Action<bool> AutoBrushChanged;
+
+        internal void NotifyAutoBrushChanged(Board board)
+        {
+            if (board != selectedBoard) return;
+            bool active = board?.Mouse.AutoBrush != null;
+            DxContainer.Cursor = active ? System.Windows.Forms.Cursors.Cross : System.Windows.Forms.Cursors.Default;
+            AutoBrushChanged?.Invoke(active);
+            RequestRender();
+        }
 
         /// <summary>
         /// Mouse click
@@ -1234,7 +1244,10 @@ namespace HaCreator.MapEditor
             if (selectedBoard.Mouse.AutoBrush is { } brush)
             {
                 if (e.Button is System.Windows.Forms.MouseButtons.Left or System.Windows.Forms.MouseButtons.Right)
+                {
                     lock (this) brush.Begin(new Point(selectedBoard.Mouse.X, selectedBoard.Mouse.Y), e.Button == System.Windows.Forms.MouseButtons.Right);
+                    RequestRender();
+                }
                 return;
             }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseDown != null)
@@ -1264,6 +1277,7 @@ namespace HaCreator.MapEditor
             if (selectedBoard.Mouse.AutoBrush is { } brush)
             {
                 lock (this) brush.Finish();
+                RequestRender();
                 return;
             }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseUp != null)

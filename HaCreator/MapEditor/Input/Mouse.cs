@@ -35,6 +35,7 @@ namespace HaCreator.MapEditor.Input
             SelectionMode();
             AutoBrush = brush;
             state = MouseState.AutoTiles;
+            Board.ParentControl.NotifyAutoBrushChanged(Board);
         }
 
         public Mouse(Board board)
@@ -252,8 +253,12 @@ namespace HaCreator.MapEditor.Input
         {
             lock (Board.ParentControl)
             {
-                AutoBrush?.Finish();
-                AutoBrush = null;
+                if (AutoBrush != null)
+                {
+                    AutoBrush.Finish();
+                    AutoBrush = null;
+                    Board.ParentControl.NotifyAutoBrushChanged(Board);
+                }
                 if (currAddedObj != null)
                 {
                     currAddedObj.RemoveItem(null);

@@ -1151,11 +1151,7 @@ namespace HaCreator.MapEditor
             SetLayer(layer, platform, allLayers, allPlats);
             InputHandler.ClearSelectedItems(multiBoard.SelectedBoard);
 
-            // Update tilePanel to navigate to that selected tileLayer
-            if (tileSet != null)
-            {
-                tilePanel?.SetSelectedTileSet(tileSet);
-            }
+            tilePanel?.RefreshBrushForLayer(tileSet);
         }
         #endregion
 

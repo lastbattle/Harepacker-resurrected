@@ -231,6 +231,17 @@ namespace HaCreator.MapEditor
                 RenderList(list, sprite, xShift, yShift, sel);
             }
 
+            if (mouse.AutoBrush is { } brush)
+            {
+                Rectangle cell = brush.PreviewBounds(new Point(mouse.X, mouse.Y));
+                cell.Offset(xShift, yShift);
+                Color tint = brush.IsErasing ? new Color(214, 60, 48) : new Color(22, 111, 218);
+                parent.FillRectangle(sprite, cell, tint * 0.2f);
+                parent.DrawRectangle(sprite, cell, tint);
+                cell.Inflate(-2, -2);
+                parent.DrawRectangle(sprite, cell, Color.White * 0.85f);
+            }
+
             // Render the user's selection square
             if (mouse.MultiSelectOngoing)
             {
