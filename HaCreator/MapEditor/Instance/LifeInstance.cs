@@ -211,6 +211,7 @@ namespace HaCreator.MapEditor.Instance
             _rx1Shift = json.rx1;
             _yShift = json.yshift;
             mobTime = json.mobtime;
+            limitedname = json.limitedname;
             flip = json.flip;
             hide = json.hide;
             info = json.info;

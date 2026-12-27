@@ -42,6 +42,7 @@ namespace HaCreator.GUI
         public HaEditor()
         {
             InitializeComponent();
+            prefabBrowser.ActiveBoard = () => hcsm?.MultiBoard.SelectedBoard;
 
             _mapExplorerSearchTimer = new System.Windows.Threading.DispatcherTimer(
                 System.Windows.Threading.DispatcherPriority.Background)

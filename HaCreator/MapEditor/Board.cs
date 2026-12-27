@@ -25,6 +25,7 @@ namespace HaCreator.MapEditor
         //private Point maxMapSize;
         private Point centerPoint;
         private readonly BoardItemsManager boardItems;
+        internal GroupHierarchy Groups { get; }
         private readonly List<Layer> mapLayers = new List<Layer>();
         private readonly List<BoardItem> selected = new List<BoardItem>();
         private MultiBoard parent;
@@ -140,6 +141,7 @@ namespace HaCreator.MapEditor
             this.menu = menu;
 
             boardItems = new BoardItemsManager(this);
+            Groups = new GroupHierarchy(this);
             undoRedoMan = new UndoRedoManager(this);
             mouse = new Mouse(this);
             serMan = new SerializationManager(this);
@@ -404,6 +406,7 @@ namespace HaCreator.MapEditor
                 {
                     foreach (MapleLine line in list)
                     {
+                        if (Groups.IsHidden(line.FirstDot) || Groups.IsHidden(line.SecondDot)) continue;
                         if (parent.IsItemInRange(Math.Min(line.FirstDot.X, line.SecondDot.X), Math.Min(line.FirstDot.Y, line.SecondDot.Y), Math.Abs(line.FirstDot.X - line.SecondDot.X), Math.Abs(line.FirstDot.Y - line.SecondDot.Y), xShift, yShift))
                             line.Draw(sprite, line.GetColor(sel), xShift, yShift);
                     }
@@ -414,6 +417,7 @@ namespace HaCreator.MapEditor
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void DrawItem(BoardItem item, SpriteBatch sprite, int xShift, int yShift, SelectionInfo selection)
         {
+            if (Groups.IsHidden(item)) return;
             Color color = item.GetColor(selection, item.Selected);
             if (parent.DrawLivePreview(item, sprite, color, xShift, yShift, hScroll, vScroll, centerPoint))
             {
@@ -469,7 +473,7 @@ namespace HaCreator.MapEditor
             var portalsByName = new Dictionary<string, PortalInstance>(currentCount, StringComparer.Ordinal);
             foreach (PortalInstance portal in BoardItems.Portals)
             {
-                if (!string.IsNullOrEmpty(portal.pn))
+                if (!Groups.IsHidden(portal) && !string.IsNullOrEmpty(portal.pn))
                     portalsByName.TryAdd(portal.pn, portal);
             }
 
@@ -477,7 +481,7 @@ namespace HaCreator.MapEditor
             var processedPairs = new HashSet<(string, string)>();
             foreach (PortalInstance portal1 in BoardItems.Portals)
             {
-                if ((portal1.pt != PortalType.Hidden && portal1.pt != PortalType.Invisible)
+                if (Groups.IsHidden(portal1) || (portal1.pt != PortalType.Hidden && portal1.pt != PortalType.Invisible)
                     || string.IsNullOrEmpty(portal1.tn)
                     || !portalsByName.TryGetValue(portal1.tn, out PortalInstance portal2)
                     || portal1 == portal2)

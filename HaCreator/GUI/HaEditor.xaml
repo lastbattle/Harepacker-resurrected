@@ -1197,6 +1197,10 @@
                     </Grid>
                 </TabItem>
 
+                <TabItem Header="Prefabs">
+                    <editorItems:PrefabBrowser x:Name="prefabBrowser"/>
+                </TabItem>
+
                 <TabItem x:Name="mapLoadErrorsTabItem" Header="{loc:Loc Editor_Issues_666067}" Visibility="Collapsed">
                     <Grid Margin="12">
                         <Grid.RowDefinitions>

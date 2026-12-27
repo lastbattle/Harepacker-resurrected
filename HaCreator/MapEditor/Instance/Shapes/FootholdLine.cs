@@ -110,6 +110,17 @@ namespace HaCreator.MapEditor.Instance.Shapes
 
         public bool IsWall { get { return FirstDot.X == SecondDot.X; } }
 
+        internal void ReverseDirection()
+        {
+            firstDot.PointMoved -= OnFirstDotMoved;
+            secondDot.PointMoved -= OnSecondDotMoved;
+            (firstDot, secondDot) = (secondDot, firstDot);
+            (prevOverride, nextOverride) = (nextOverride, prevOverride);
+            (prev, next) = (next, prev);
+            firstDot.PointMoved += OnFirstDotMoved;
+            secondDot.PointMoved += OnSecondDotMoved;
+        }
+
         public int? Force { get { return _force; } set { _force = value; } }
         public int? Piece { get { return _piece; } set { _piece = value; } }
         public MapleBool ForbidFallDown { get { return _forbidFallDown; } set { _forbidFallDown = value; } }

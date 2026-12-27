@@ -1015,6 +1015,7 @@ namespace HaCreator.MapEditor
                 for (int i = 0; i < list.Count; i++)
                 {
                     BoardItem item = (BoardItem)list[i];
+                    if (selectedBoard.Groups.IsBlocked(item)) continue;
                     if ((selectedBoard.EditedTypes & item.Type) != item.Type) continue;
                     if (IsPointInsideRectangle(locationVirtualPos, item.Left, item.Top, item.Right, item.Bottom) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
@@ -1039,6 +1040,7 @@ namespace HaCreator.MapEditor
                 for (int i = 0; i < list.Count; i++)
                 {
                     BoardItem item = (BoardItem)list[i];
+                    if (selectedBoard.Groups.IsBlocked(item)) continue;
                     if (IsPointInsideRectangle(locationVirtualPos, item.Left, item.Top, item.Right, item.Bottom) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
                         && !(item is HaCreator.MapEditor.Input.Mouse) 
@@ -1370,15 +1372,22 @@ namespace HaCreator.MapEditor
                 {
                     return;
                 }
-                if (!AssertLayerSelected())
+                if (selectedBoard == null || !AssertLayerSelected())
                     return;
 
                 string[] data = (string[])e.Data.GetData(DataFormats.FileDrop);
 
-                // be warned when run under visual studio. it inherits VS's scaling and VS's window location
-                System.Windows.Point p = PointToScreen(new System.Windows.Point(e.X, e.Y));
+                var client = DxContainer.PointToClient(new System.Drawing.Point(e.X, e.Y));
+                var pivot = new Point(
+                    PhysicalToVirtual(client.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, selectedBoard.Zoom),
+                    PhysicalToVirtual(client.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, selectedBoard.Zoom));
                 foreach (string file in data)
                 {
+                    if (file.EndsWith(".prefab.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        GUI.EditorPanels.PrefabBrowser.Place(selectedBoard, file, pivot);
+                        continue;
+                    }
                     System.Drawing.Bitmap bmp;
                     try
                     {
@@ -1390,9 +1399,7 @@ namespace HaCreator.MapEditor
                     }
                     if (ImageDropped != null)
                     {
-                        float zoom = selectedBoard.Zoom;
-                        ImageDropped.Invoke(selectedBoard, bmp, Path.GetFileNameWithoutExtension(file),
-                            new Point(PhysicalToVirtual((int)p.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, zoom), PhysicalToVirtual((int)p.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, zoom)));
+                        ImageDropped.Invoke(selectedBoard, bmp, Path.GetFileNameWithoutExtension(file), pivot);
                     }
                 }
             }

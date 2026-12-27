@@ -55,6 +55,10 @@ namespace HaCreator.MapEditor
             editInstance.Click += editInstance_Click;
             editInstance.Font = new System.Drawing.Font(editInstance.Font, System.Drawing.FontStyle.Bold);
             generalCategory.Add(editInstance);
+            var selection = new ToolStripMenuItem("Selection");
+            selection.DropDownItems.Add("Group selection...", null, (_, _) => GUI.EditorPanels.PrefabBrowser.Group(board));
+            selection.DropDownItems.Add("Save as Prefab...", null, (_, _) => GUI.EditorPanels.PrefabBrowser.Save(board));
+            generalCategory.Add(selection);
 
             // Portal
             if (target is PortalInstance && ((PortalInstance)target).tm != MapConstants.MaxMap)

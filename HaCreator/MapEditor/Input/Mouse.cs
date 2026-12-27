@@ -216,7 +216,7 @@ namespace HaCreator.MapEditor.Input
                 SelectionInfo sel = board.GetUserSelectionInfo();
                 foreach (FootholdAnchor anchor in Board.BoardItems.FHAnchors)
                 {
-                    if (MultiBoard.IsPointInsideRectangle(pos, anchor.Left, anchor.Top, anchor.Right, anchor.Bottom) && anchor.CheckIfLayerSelected(sel))
+                    if (!board.Groups.IsBlocked(anchor) && MultiBoard.IsPointInsideRectangle(pos, anchor.Left, anchor.Top, anchor.Right, anchor.Bottom) && anchor.CheckIfLayerSelected(sel))
                     {
                         if (anchor.connectedLines.Count > 1)
                         {

@@ -105,12 +105,16 @@ namespace HaCreator.GUI.EditorPanels
 
         public void OnBoardChanged(Board newBoard)
         {
+            if (currentBoard != null) currentBoard.Groups.Changed -= ScheduleRefresh;
             currentBoard = newBoard;
+            if (currentBoard != null) currentBoard.Groups.Changed += ScheduleRefresh;
+            contextNode = null;
             RefreshTreeView();
         }
 
         private void BuildContextMenu()
         {
+            AddGroupCommands();
             contextMenu.Items.Add(CreateMenuItem(EditorPanelLocalizer.Text("Menu_SelectOnBoard", "Select on board"), SelectOnBoard_Click));
             contextMenu.Items.Add(CreateMenuItem(EditorPanelLocalizer.Text("Menu_JumpToObject", "Jump to object"), JumpToObject_Click));
             contextMenu.Items.Add(new Separator());
@@ -149,6 +153,7 @@ namespace HaCreator.GUI.EditorPanels
                 {
                     string filter = searchBox.Text?.Trim() ?? string.Empty;
                     ItemTypes visibleTypes = currentBoard.VisibleTypes;
+                    AddGroups(filter);
                     AddLayeredCategory("Tiles", "TileLayer", currentBoard.BoardItems.TileObjs.OfType<TileInstance>(), filter,
                         visibleTypes, ItemTypes.Tiles, item => item.Layer?.LayerNumber ?? 0, item => item.Z);
                     AddLayeredCategory("Objects", "ObjectLayer", currentBoard.BoardItems.TileObjs.OfType<ObjectInstance>(), filter,
@@ -316,6 +321,11 @@ namespace HaCreator.GUI.EditorPanels
 
         private void ObjectTreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
         {
+            if (!suppressSelectionSync && e.NewValue is ObjectHierarchyNode { Tag: GroupNode group })
+            {
+                SelectGroup(group);
+                return;
+            }
             if (suppressSelectionSync || e.NewValue is not ObjectHierarchyNode { Tag: BoardItem item })
                 return;
             suppressSelectionSync = true;
@@ -346,13 +356,14 @@ namespace HaCreator.GUI.EditorPanels
 
         private void ObjectTreeView_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
+            contextNode = null;
             DependencyObject element = e.OriginalSource as DependencyObject;
             while (element != null && element is not TreeViewItem)
                 element = VisualTreeHelper.GetParent(element);
             if (element is TreeViewItem treeItem && treeItem.DataContext is ObjectHierarchyNode node)
             {
-                treeItem.IsSelected = true;
                 contextNode = node;
+                if (node.Tag is not BoardItem { Selected: true }) treeItem.IsSelected = true;
             }
         }
 
@@ -444,7 +455,7 @@ namespace HaCreator.GUI.EditorPanels
 
         private void EditProperties_Click(object sender, RoutedEventArgs e)
         {
-            if (ContextBoardItem is BoardItem item)
+            if (ContextBoardItem is BoardItem item && !currentBoard.Groups.IsBlocked(item))
                 hcsm.MultiBoard.EditInstanceClicked(item);
         }
 
@@ -457,7 +468,7 @@ namespace HaCreator.GUI.EditorPanels
             lock (hcsm.MultiBoard)
             {
                 List<BoardItem> items = currentBoard.SelectedItems.ToList();
-                if (items.Count == 0 && ContextBoardItem is BoardItem contextItem)
+                if (items.Count == 0 && ContextBoardItem is BoardItem contextItem && !currentBoard.Groups.IsBlocked(contextItem))
                     items.Add(contextItem);
                 List<UndoRedoAction> actions = new();
                 foreach (BoardItem item in items)

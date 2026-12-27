@@ -1102,6 +1102,7 @@ namespace HaCreator.MapEditor
             ParseVisibleEditedTypes();
 
             // Notify object viewer of new board
+            GroupMetadata.Load(multiBoard.SelectedBoard);
             objectViewerPanel?.OnBoardChanged(multiBoard.SelectedBoard);
 
             multiBoard.Focus();

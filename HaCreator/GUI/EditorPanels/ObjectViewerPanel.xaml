@@ -26,6 +26,10 @@
             <TextBlock Text="Map hierarchy" Style="{StaticResource HareSectionTitleStyle}"/>
             <TextBlock Text="Search and select objects currently placed on the active map."
                        Style="{StaticResource HareMutedTextStyle}" Margin="0,2,0,0"/>
+            <WrapPanel Margin="0,6,0,0">
+                <Button Content="Group selection..." Click="GroupSelection_Click"/>
+                <Button Content="Save as Prefab..." Click="SavePrefab_Click" Margin="6,0,0,0"/>
+            </WrapPanel>
         </StackPanel>
 
         <Grid Grid.Row="1" Margin="0,0,0,9">

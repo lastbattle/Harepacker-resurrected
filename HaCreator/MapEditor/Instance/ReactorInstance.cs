@@ -154,6 +154,9 @@ namespace HaCreator.MapEditor.Instance
             : base(board, json)
         {
             reactorInfo = ReactorInfo.Get(json.id);
+            reactorTime = json.reactortime;
+            name = json.name;
+            flip = json.flip;
         }
     }
 }
