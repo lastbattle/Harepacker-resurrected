@@ -727,11 +727,13 @@ namespace HaCreator.MapSimulator.Entities
                 return union;
             }
 
-            IDXObject frame = GetCurrentAnimationFrame(tickCount) ?? GetCurrentFrame();
+            return FrameHitbox(GetCurrentAnimationFrame(tickCount) ?? GetCurrentFrame());
+        }
+
+        private Rectangle FrameHitbox(IDXObject frame)
+        {
             if (frame == null)
-            {
                 return Rectangle.Empty;
-            }
 
             int positionOffsetX = 0;
             int positionOffsetY = 0;
@@ -754,7 +756,12 @@ namespace HaCreator.MapSimulator.Entities
             return new Rectangle(worldX, worldY, frame.Width, frame.Height);
         }
 
-        public IReadOnlyList<Rectangle> GetBodyHitboxes(int tickCount)
+        public IReadOnlyList<Rectangle> GetBodyHitboxes(int tickCount) => ReadBodyHitboxes(tickCount, false);
+
+        // Drawing diagnostics must not advance the animation controller or register an attack observation.
+        internal IReadOnlyList<Rectangle> GetRenderedBodyHitboxes() => ReadBodyHitboxes(0, true);
+
+        private IReadOnlyList<Rectangle> ReadBodyHitboxes(int tickCount, bool renderedFrame)
         {
             if (AI?.IsDoomed == true)
             {
@@ -768,7 +775,7 @@ namespace HaCreator.MapSimulator.Entities
                 };
             }
 
-            IDXObject frame = GetCurrentAnimationFrame(tickCount) ?? GetCurrentFrame();
+            IDXObject frame = renderedFrame ? GetCurrentFrame() : GetCurrentAnimationFrame(tickCount) ?? GetCurrentFrame();
             if (frame == null)
             {
                 return Array.Empty<Rectangle>();
@@ -792,7 +799,7 @@ namespace HaCreator.MapSimulator.Entities
                 return new[] { TranslateMobBodyBoundsToWorld(frameMetadata.EffectiveBodyBounds) };
             }
 
-            return Array.Empty<Rectangle>();
+            return renderedFrame ? new[] { FrameHitbox(frame) } : Array.Empty<Rectangle>();
         }
 
         public IReadOnlyList<Rectangle> GetClientMultiBodyHitboxes(int tickCount)

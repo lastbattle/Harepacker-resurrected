@@ -38869,11 +38869,18 @@ foreach (var pair in runtimeServices.Catalog.GetMapNames())
             _playerManager.SetDragonOwnerPhaseContextProvider(ResolveDragonOwnerPhaseContextParity);
             _playerManager.SetReactorAttackAreaHandler((worldHitbox, currentTick, skillId, damage) =>
             {
+                if (_gameState.ShowDebugMode)
+                    _mobAttackSystem.RecordPlayerArea(worldHitbox, currentTick, basic: false);
                 TriggerAttackReactors(worldHitbox, currentTick, skillId, damage);
             });
             _playerManager.SetLocalAttackAreaHandler(HandleLocalAttackAreaResolved);
             _playerManager.SetLocalAttackAreaPreflightHandler(HandleLocalAttackAreaPreflight);
-            _playerManager.SetAttackHitboxHandler(HandleSpecialFieldAttackHitbox);
+            _playerManager.SetAttackHitboxHandler((player, hitbox, tick) =>
+            {
+                if (_gameState.ShowDebugMode)
+                    _mobAttackSystem.RecordPlayerArea(PlayerCombat.BasicAttackWorldBounds(player.X, player.Y, hitbox), tick, basic: true);
+                HandleSpecialFieldAttackHitbox(player, hitbox, tick);
+            });
 
 
             // Set up sound callbacks

@@ -145,7 +145,7 @@ public partial class RenderingManager
             .Append("\nBackground ").Append(p.Copies).Append(" copies   ~").Append(Math.Round(p.BackgroundCoverage, 2)).Append("x overdraw")
             .Append("\nCursor ").Append((int)worldCursor.X).Append(", ").Append((int)worldCursor.Y)
             .Append("   Bars 0-50 ms | Blue 0-120 FPS")
-            .Append("\nPad 1 FH  2 Ropes  3 Portals  4 Mobs  5 VR  6 HUD");
+            .Append("\nPad 1 FH  2 Ropes  3 Portals  4 Mobs  5 VR  6 HUD  7 Aggro");
         var size = _fontDebugValues.MeasureString(text);
         int width = Math.Max(280, (int)size.X + 16);
         int x = Math.Max(0, context.RenderWidth - width - 8);

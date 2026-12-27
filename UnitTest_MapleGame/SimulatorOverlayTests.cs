@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using HaCreator.MapSimulator.AI;
+using HaCreator.MapSimulator.Animation;
+using HaCreator.MapSimulator.Character;
+using HaCreator.MapSimulator.Combat;
 using HaCreator.MapSimulator.Contracts;
 using HaCreator.MapSimulator.Entities;
 using HaCreator.MapSimulator.Managers;
@@ -43,6 +47,58 @@ public sealed class SimulatorOverlayTests(ITestOutputHelper output)
         Assert.True(manager.Enabled(DebugLayers.Mobs));
         manager.ToggleDebugLayers(default, keys);
         Assert.True(manager.Enabled(DebugLayers.Profiler));
+    }
+
+    [Fact]
+    public void AggroIsOptInAndSeparateFromBodyBoxes()
+    {
+        var manager = new RenderingManager(() => default, () => 800, () => 600);
+        Assert.False(manager.Enabled(DebugLayers.Aggro));
+        manager.ToggleDebugLayers(default, new KeyboardState(Keys.NumPad7));
+        Assert.True(manager.Enabled(DebugLayers.Aggro));
+        Assert.True(manager.Enabled(DebugLayers.Mobs));
+    }
+
+    [Fact]
+    public void PlayerAreasRemainInWorldSpaceAndExpireAcrossTickWrap()
+    {
+        var attacks = new MobAttackSystem();
+        const int tick = int.MaxValue - 10;
+        var basic = PlayerCombat.BasicAttackWorldBounds(-60.8f, 72.2f, new Rectangle(-70, -40, 70, 40));
+        var skill = new Rectangle(1, 2, 300, 90);
+        attacks.RecordPlayerArea(basic, tick, true);
+        attacks.RecordPlayerArea(skill, tick, false);
+        Assert.Equal(new Rectangle(-130, 32, 70, 40), attacks.RecentPlayerArea(unchecked(tick + 299), true));
+        Assert.Equal(skill, attacks.RecentPlayerArea(tick, false));
+        Assert.Equal(Rectangle.Empty, attacks.RecentPlayerArea(unchecked(tick + 300), false));
+        attacks.Clear();
+        Assert.Equal(Rectangle.Empty, attacks.RecentPlayerArea(tick, true));
+        Assert.Equal(Rectangle.Empty, attacks.RecentPlayerArea(tick, false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void MobOverlayUsesIndividualCombatBodiesAndSkillFacing(bool flip)
+    {
+        var data = new RuntimeLife(new RuntimeLifeDefinition { Id = "100100", X = 140, Y = 260, Flip = flip });
+        var set = new MobAnimationSet();
+        set.AddAnimation("stand", new List<IDXObject> { new Mock<IDXObject>().Object });
+        set.SetFrameMetadata("stand", new List<MobAnimationSet.FrameMetadata>
+        {
+            new() { MultiBodyBounds = new[] { new Rectangle(-20, -30, 10, 5), new Rectangle(1, -15, 8, 7) } }
+        });
+        var mob = new MobItem(data, set, null);
+        var expected = mob.GetBodyHitboxes(100);
+        var actual = mob.GetRenderedBodyHitboxes();
+        Assert.Equal(2, actual.Count);
+        Assert.Equal(expected.ToArray(), actual.ToArray());
+        Assert.Equal(new Rectangle(flip ? 150 : 120, 230, 10, 5), actual[0]);
+        mob.MovementInfo.FlipX = flip;
+        var skill = new MobSkillEntry { Range = 110 };
+        Assert.Equal(new Rectangle(flip ? 140 : 30, 190, 110, 90), PlayerCombat.GetMobAttackHitbox(mob, skillOverride: skill));
+        skill.Range = 200;
+        Assert.Equal(new Rectangle(40, 170, 200, 90), PlayerCombat.GetMobAttackHitbox(mob, skillOverride: skill));
     }
 
     [Fact]

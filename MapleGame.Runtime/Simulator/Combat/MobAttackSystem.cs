@@ -96,6 +96,7 @@ namespace HaCreator.MapSimulator.Combat
             public MobAttackEntry Attack { get; set; }
             public MobTargetInfo TargetInfo { get; set; }
             public bool SourceFacesRight { get; set; }
+            public Rectangle ResolvedArea { get; set; }
             public int TriggerTime { get; set; }
             public int ExpireTime { get; set; }
             public bool Triggered { get; set; }
@@ -292,8 +293,45 @@ namespace HaCreator.MapSimulator.Combat
             return lockedTarget.TargetId;
         }
 
+        // Snapshot short-lived player strikes at resolution, so the box never follows the player.
+        private (Rectangle Bounds, int Tick) _lastBasicAttack;
+        private (Rectangle Bounds, int Tick) _lastSkill;
+
+        internal void RecordPlayerArea(Rectangle world, int tick, bool basic)
+        {
+            if (world.Width <= 0 || world.Height <= 0) return;
+            if (basic) _lastBasicAttack = (world, tick);
+            else _lastSkill = (world, tick);
+        }
+
+        internal Rectangle RecentPlayerArea(int tick, bool basic)
+        {
+            var area = basic ? _lastBasicAttack : _lastSkill;
+            return unchecked(tick - area.Tick) is >= 0 and < 300 ? area.Bounds : Rectangle.Empty;
+        }
+
+        internal IEnumerable<Rectangle> GetAttackAreas(int tick)
+        {
+            foreach (var attack in _activeMobDirectAttacks)
+            {
+                if (!ShouldProcessAttackOwner(attack.SourceMob)) continue;
+                if (!attack.Triggered)
+                    yield return BuildDirectAttackArea(attack.SourceMob, attack.Attack, attack.SourceFacesRight);
+                else if (unchecked(tick - attack.TriggerTime) < 300)
+                    yield return attack.ResolvedArea;
+            }
+            foreach (var ground in _activeMobGroundAttacks)
+                if (ShouldProcessAttackOwner(ground.SourceMob) &&
+                    (ground.Triggered || ShouldDrawGroundWarning(tick, ground.WarningStartTime)))
+                    yield return ground.Area;
+            foreach (var projectile in _activeMobProjectiles)
+                if (ShouldProcessAttackOwner(projectile.SourceMob) && HasClientTickReached(tick, projectile.LaunchTime))
+                    yield return projectile.GetHitbox(tick);
+        }
+
         public void Clear()
         {
+            _lastBasicAttack = _lastSkill = default;
             _activeMobProjectiles.Clear();
             _activeMobGroundAttacks.Clear();
             _activeMobDirectAttacks.Clear();
@@ -1017,6 +1055,7 @@ namespace HaCreator.MapSimulator.Combat
                         directAttack.SourceMob,
                         directAttack.Attack,
                         directAttack.SourceFacesRight);
+                    directAttack.ResolvedArea = attackArea;
                     Vector2 effectPosition = new Vector2(
                         attackArea.X + attackArea.Width / 2f,
                         attackArea.Y + attackArea.Height);

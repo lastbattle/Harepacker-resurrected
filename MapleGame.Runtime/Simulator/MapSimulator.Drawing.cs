@@ -205,7 +205,7 @@ namespace HaCreator.MapSimulator
 
             if (profile)
                 _renderingManager.EndProfile(in renderContext);
-            _renderingManager.DrawDebugOverlays(in renderContext, _runtimeMapDefinition);
+            _renderingManager.DrawDebugOverlays(in renderContext, _runtimeMapDefinition, _mobAttackSystem);
 
 
 

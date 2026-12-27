@@ -141,25 +141,16 @@ namespace HaCreator.MapSimulator.Character
             if (mob?.MovementInfo == null || mob.IsProtectedFromPlayerDamage)
                 return false;
 
-            // Get mob hitbox
-            float mobX = mob.MovementInfo.X;
-            float mobY = mob.MovementInfo.Y;
+            return BasicAttackWorldBounds(_player.X, _player.Y, hitbox).Intersects(BasicTargetBounds(mob));
+        }
 
-            // Simple rectangular collision
-            var mobBounds = new Rectangle(
-                (int)mobX - 20,
-                (int)mobY - 50,
-                40,
-                50);
+        internal static Rectangle BasicTargetBounds(MobItem mob) =>
+            new Rectangle((int)mob.MovementInfo.X - 20, (int)mob.MovementInfo.Y - 50, 40, 50);
 
-            // Adjust hitbox to world coordinates
-            var worldHitbox = new Rectangle(
-                (int)_player.X + hitbox.X,
-                (int)_player.Y + hitbox.Y,
-                hitbox.Width,
-                hitbox.Height);
-
-            return worldHitbox.Intersects(mobBounds);
+        internal static Rectangle BasicAttackWorldBounds(float x, float y, Rectangle hitbox)
+        {
+            hitbox.Offset((int)x, (int)y);
+            return hitbox;
         }
 
         private DamageResult CalculateDamage(MobItem mob)
@@ -317,7 +308,7 @@ namespace HaCreator.MapSimulator.Character
             return true;
         }
 
-        private Rectangle GetMobAttackHitbox(MobItem mob, MobAttackEntry attackOverride = null, MobSkillEntry skillOverride = null)
+        internal static Rectangle GetMobAttackHitbox(MobItem mob, MobAttackEntry attackOverride = null, MobSkillEntry skillOverride = null)
         {
             if (mob?.MovementInfo == null)
                 return Rectangle.Empty;

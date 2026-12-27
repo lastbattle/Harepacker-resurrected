@@ -1000,13 +1000,14 @@ namespace HaCreator.MapSimulator.Managers
         /// Draws debug overlays for all objects
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void DrawDebugOverlays(in RenderContext context, Contracts.RuntimeMapDefinition map = null)
+        public void DrawDebugOverlays(in RenderContext context, Contracts.RuntimeMapDefinition map = null, Combat.MobAttackSystem attacks = null)
         {
             if (!_gameState.ShowDebugMode || context.DebugTexture == null || _fontDebugValues == null)
                 return;
 
             Point mapCenter = _getMapCenter();
 
+            _debugLabels.Clear();
             if (map != null)
                 DrawMapPhysics(in context, map);
             if (Enabled(DebugLayers.Portals))
@@ -1017,7 +1018,11 @@ namespace HaCreator.MapSimulator.Managers
 
             // Draw mob debug info
             if (Enabled(DebugLayers.Mobs))
-                DrawMobDebugInfo(context);
+            {
+                DrawMobDebugInfo(context, attacks?.RecentPlayerArea(context.TickCount, basic: true) ?? Rectangle.Empty);
+                if (attacks != null)
+                    DrawCombatAreas(in context, attacks);
+            }
 
             // Draw NPC debug info
             DrawNpcDebugInfo(context);
@@ -1041,13 +1046,13 @@ namespace HaCreator.MapSimulator.Managers
                 if (portalItem?.Portal is not { } instance) continue;
                 Rectangle rect = PortalBounds(instance, context.ShiftCenter);
                 if (!rect.Intersects(new Rectangle(0, 0, context.RenderWidth, context.RenderHeight))) continue;
-                DrawBorder(context.SpriteBatch, rect, 1, Color.Cyan, null, context.DebugTexture);
+                DrawBorder(context.SpriteBatch, rect, 1, PortalColor, null, context.DebugTexture);
 
                 if (portalItem.DebugText == null)
                 {
                     portalItem.DebugText = $"{instance.Name} -> {instance.TargetMapId}/{instance.TargetName}\n{instance.Type} {instance.Script}";
                 }
-                context.SpriteBatch.DrawString(_fontDebugValues, portalItem.DebugText, new Vector2(rect.X, rect.Y), Color.Cyan);
+                context.SpriteBatch.DrawString(_fontDebugValues, portalItem.DebugText, new Vector2(rect.X, rect.Y), PortalColor);
             }
         }
 
@@ -1082,7 +1087,7 @@ namespace HaCreator.MapSimulator.Managers
             }
         }
 
-        private void DrawMobDebugInfo(in RenderContext context)
+        private void DrawMobDebugInfo(in RenderContext context, Rectangle basicAttack)
         {
             if (_mobsArray == null) return;
 
@@ -1091,33 +1096,27 @@ namespace HaCreator.MapSimulator.Managers
                 MobItem mobItem = _mobsArray[i];
                 if (mobItem == null) continue;
 
-                RuntimeLife instance = mobItem.RuntimeLife;
-                int mobX = mobItem.CurrentX;
-                int mobY = mobItem.CurrentY;
-                DrawMobRanges(in context, mobItem, mobX, mobY);
+                if (mobItem.AI?.IsDead == true) continue;
+                DrawMobRanges(in context, mobItem, mobItem.CurrentX, mobItem.CurrentY);
+                if (mobItem.AI?.GetCurrentSkill() is { } skill)
+                    DrawCombatBox(in context, PlayerCombat.GetMobAttackHitbox(mobItem, skillOverride: skill), EnemyAttackColor);
 
-                Rectangle rect = new Rectangle(
-                    mobX - (int)context.ShiftCenter.X - (mobItem.Width - 20),
-                    mobY - (int)context.ShiftCenter.Y - mobItem.Height,
-                    Math.Max(100, mobItem.Width + 40),
-                    Math.Max(140, mobItem.Height));
-
-                DrawBorder(context.SpriteBatch, rect, 1, Color.White, new Color(Color.Gray, 0.3f), context.DebugTexture);
-
-                if (mobItem.CanUpdateDebugText(context.TickCount, 500))
+                if (!basicAttack.IsEmpty && mobItem.MovementInfo != null && !mobItem.IsProtectedFromPlayerDamage)
                 {
-                    _debugStringBuilder.Clear();
-                    _debugStringBuilder.Append(" x: ").Append(mobX).Append(", y: ").Append(mobY).Append('\n');
-                    _debugStringBuilder.Append(" id: ").Append(instance.Id).Append('\n');
-                    if (mobItem.MovementInfo != null)
-                    {
-                        _debugStringBuilder.Append(" type: ").Append(mobItem.MovementInfo.MoveType).Append('\n');
-                        _debugStringBuilder.Append(" action: ").Append(mobItem.CurrentAction).Append('\n');
-                        _debugStringBuilder.Append(" dir: ").Append(mobItem.MovementInfo.MoveDirection).Append('\n');
-                    }
-                    mobItem.DebugText = _debugStringBuilder.ToString();
+                    Rectangle target = PlayerCombat.BasicTargetBounds(mobItem);
+                    if (basicAttack.Intersects(target))
+                        DrawCombatBox(in context, target, PlayerAttackColor, 1);
                 }
-                context.SpriteBatch.DrawString(_fontDebugValues, mobItem.DebugText, new Vector2(rect.X, rect.Y), Color.White);
+
+                var bodies = mobItem.GetRenderedBodyHitboxes();
+                if (bodies.Count == 0) continue;
+                foreach (var body in bodies)
+                    DrawCombatBox(in context, body, BodyColor);
+
+                var anchor = ToScreen(bodies[0], context.ShiftCenter);
+                if (!anchor.Intersects(new Rectangle(0, 0, context.RenderWidth, context.RenderHeight))) continue;
+                _debugStringBuilder.Clear().Append(mobItem.RuntimeLife.Id).Append(' ').Append(mobItem.CurrentAction);
+                DrawCompactLabel(in context, new Vector2(anchor.Center.X, anchor.Top), true, Color.Gainsboro);
             }
         }
 
