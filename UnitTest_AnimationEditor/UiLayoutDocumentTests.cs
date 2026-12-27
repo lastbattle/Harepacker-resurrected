@@ -194,6 +194,11 @@ public sealed class UiLayoutDocumentTests
             Assert.Same(top, Art("ok"));
             Assert.True(Toggle("Dialog").IsChecked);
             Assert.True(editor.ApplyButton.IsEnabled);
+            Click(editor.Isolate);
+            Assert.Equal(Visibility.Visible, top.Visibility);
+            Assert.Equal(Visibility.Hidden, underneath.Visibility);
+            Assert.Equal(Visibility.Hidden, Art("background").Visibility);
+            Click(editor.ToggleAll);
             Check("controls");
             Assert.Equal(Visibility.Hidden, underneath.Visibility);
             Assert.Equal(Visibility.Visible, Art("background").Visibility);
@@ -231,6 +236,49 @@ public sealed class UiLayoutDocumentTests
         editor.Surface.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 1) { RoutedEvent = Mouse.MouseMoveEvent });
         editor.Surface.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 2, MouseButton.Left)
             { RoutedEvent = Mouse.MouseUpEvent });
+    }
+
+    [Fact]
+    public void NativeDepthOrdersPanelsAndPresetsLeaveRuntimeOnlyArtAvailable()
+    {
+        RunOnSta(() =>
+        {
+            static WzCanvasProperty CanvasAt(string name, int z, int x = 0, int y = 0)
+            {
+                var canvas = new WzCanvasProperty(name)
+                {
+                    PngProperty = new WzPngProperty { PNG = new System.Drawing.Bitmap(80, 60) }
+                };
+                canvas.AddProperty(new WzVectorProperty("origin", -x, -y));
+                canvas.AddProperty(new WzIntProperty("z", z));
+                return canvas;
+            }
+            using var image = new WzImage("Example.img");
+            var panel = new WzSubProperty("Main");
+            panel.AddProperty(CanvasAt("backgrnd2", 2, 5, 7));
+            panel.AddProperty(CanvasAt("backgrnd", -1));
+            panel.AddProperty(CanvasAt("backgrnd3", 2));
+            panel.AddProperty(CanvasAt("icon", 2));
+            var button = new WzSubProperty("BtOK");
+            button.AddProperty(CanvasAt("normal", 0, 10, 20));
+            panel.AddProperty(button);
+            image.AddProperty(panel);
+            using var document = new UiLayoutDocument(image);
+            var asset = new AnimationAssetDescriptor { ImageName = image.Name, Category = "UI" };
+            var editor = new UiLayoutEditor([asset], null);
+            editor.ShowDocument(asset, document);
+            string[] Visible() => editor.Surface.Children.OfType<WpfImage>()
+                .Where(i => i.Visibility == Visibility.Visible).Select(i => ((LayoutNode)i.Tag).Name).ToArray();
+            string[] all = ["backgrnd", "backgrnd2", "backgrnd3", "icon", "BtOK"];
+            Assert.Equal(all, Visible());
+            editor.Layouts.SelectedItem = editor.Layouts.Items.Cast<ComboBoxItem>().Single(i => i.Tag is UiLayoutPreset);
+            Assert.Equal(new[] { "backgrnd", "backgrnd2", "BtOK" }, Visible());
+            Assert.Equal(Visibility.Collapsed, editor.TabOptions.Visibility);
+            Assert.False(document.Dirty);
+            editor.Layouts.SelectedIndex = 0;
+            Assert.Equal(all, Visible());
+            editor.Close();
+        });
     }
 
     [Fact]
@@ -313,6 +361,94 @@ public sealed class UiLayoutDocumentTests
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "WPF interaction timed out.");
         failure?.Throw();
+    }
+
+    [Fact]
+    [Trait("Category", "OptInRealData")]
+    public void ExportedWindowPanelsUseNativeFramesControlsAndTabFaces()
+    {
+        string? input = Environment.GetEnvironmentVariable("HACREATOR_UI_TEST_IMG_ROOT");
+        if (string.IsNullOrWhiteSpace(input)) return;
+        using var source = new ImgFileSystemDataSource(input);
+        RunOnSta(() =>
+        {
+            using var document = UiLayoutDocument.OpenImg(source, "UIWindow2.img");
+            var asset = new AnimationAssetDescriptor { ImageName = document.Image.Name, Category = "UI" };
+            var editor = new UiLayoutEditor([asset], source)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            editor.Show();
+            editor.ShowDocument(asset, document);
+            void Choose(string root, string layout)
+            {
+                editor.Roots.SelectedItem = document.Roots.Single(r => r.Name == root);
+                editor.Layouts.SelectedItem = editor.Layouts.Items.Cast<ComboBoxItem>()
+                    .Single(i => i.Tag is UiLayoutPreset view && view.Label.StartsWith(layout + "  ·"));
+                editor.UpdateLayout();
+            }
+            Dictionary<string, WpfImage> Visible() => editor.Surface.Children.OfType<WpfImage>()
+                .Where(i => i.Visibility == Visibility.Visible).ToDictionary(i => ((LayoutNode)i.Tag).Path);
+            if (document.Roots.Any(r => r.Name == "Equip" && r.Children.Any(c => c.Name == "character")))
+            {
+                Choose("Equip", "character");
+                var character = Visible();
+                Assert.Contains("Equip/character/backgrnd3", character.Keys);
+                Assert.All(character.Keys, path => Assert.StartsWith("Equip/character/", path));
+                if (editor.Layouts.Items.Cast<ComboBoxItem>().Any(i => i.Tag is UiLayoutPreset view &&
+                    view.Label.StartsWith("character / Kanna  ·")))
+                {
+                    Choose("Equip", "character / Kanna");
+                    Assert.Contains("Equip/character/backgrnd3_Kanna", Visible().Keys);
+                    Assert.DoesNotContain("Equip/character/backgrnd3", Visible().Keys);
+                }
+                Choose("Equip", "pet");
+                Assert.All(Visible().Keys, path => Assert.StartsWith("Equip/pet/", path));
+                Assert.Contains("Equip/pet/backgrnd", Visible().Keys);
+            }
+            if (document.Roots.Any(r => r.Name == "Item" && r.Children.Any(c => c.Name == "productionBackgrnd")))
+            {
+                Choose("Item", "Item");
+                var compact = Visible();
+                Assert.Equal(172, compact["Item/backgrnd"].Width);
+                Assert.Equal(6, Canvas.GetLeft(compact["Item/backgrnd2"]) - Canvas.GetLeft(compact["Item/backgrnd"]));
+                Assert.Equal(23, Canvas.GetTop(compact["Item/backgrnd2"]) - Canvas.GetTop(compact["Item/backgrnd"]));
+                Assert.DoesNotContain("Item/FullBackgrnd", compact.Keys);
+                Assert.DoesNotContain("Item/productionBackgrnd", compact.Keys);
+                Assert.Equal(5, editor.ActiveTab.Items.Count);
+                Assert.Contains("Item/Tab/enabled/0", compact.Keys);
+                Assert.Contains("Item/Tab/disabled/2", compact.Keys);
+                editor.ActiveTab.SelectedIndex = 2;
+                Assert.Contains("Item/Tab/enabled/2", Visible().Keys);
+                Assert.DoesNotContain("Item/Tab/disabled/2", Visible().Keys);
+                Assert.Contains("Item/Tab/disabled/0", Visible().Keys);
+                var image = Visible()["Item/Tab/enabled/2"];
+                image.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                    { RoutedEvent = Mouse.MouseDownEvent });
+                editor.Surface.ReleaseMouseCapture();
+                Assert.Same(image.Tag, editor.Hierarchy.SelectedItem);
+                Assert.Contains("X 71", editor.Geometry.Text);
+                Assert.Contains("z 3", editor.Geometry.Text);
+                Choose("Equip", "pet");
+                editor.Roots.SelectedItem = document.Roots.Single(r => r.Name == "Item");
+                Assert.Equal(2, editor.ActiveTab.SelectedIndex);
+                Assert.Contains("Item/Tab/enabled/2", Visible().Keys);
+                Choose("Item", "Item / Full");
+                Assert.Equal(594, Visible()["Item/FullBackgrnd"].Width);
+                Assert.DoesNotContain("Item/backgrnd", Visible().Keys);
+                Assert.Contains("Item/BtUpgrade4", Visible().Keys);
+                Assert.DoesNotContain("Item/BtUpgrade3", Visible().Keys);
+                Choose("Item", "Item / production");
+                Assert.Contains("Item/productionBackgrnd3", Visible().Keys);
+                editor.Layouts.SelectedIndex = 0;
+                Assert.Contains("Item/FullBackgrnd", Visible().Keys);
+                Assert.Contains("Item/backgrnd", Visible().Keys);
+            }
+            Assert.False(document.Dirty);
+            Assert.False(document.CanUndo);
+            editor.Close();
+        });
     }
 
     [Fact]

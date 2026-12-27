@@ -22,6 +22,9 @@ public partial class UiLayoutEditor : Window
     private readonly IDataSource dataSource;
     private readonly Func<MouseEventArgs, Point> pointerPosition;
     private readonly Dictionary<LayoutNode, Image> artwork = [];
+    private readonly Dictionary<LayoutNode, (int Layout, int Tab)> layoutChoices = [];
+    private bool updatingLayout;
+    private UiLayoutPreset CurrentLayout => (Layouts.SelectedItem as ComboBoxItem)?.Tag as UiLayoutPreset;
     private int unavailable;
     private readonly Canvas overlay = new();
     private LayoutNode boundsOwner;
@@ -69,6 +72,7 @@ public partial class UiLayoutEditor : Window
         var previous = document;
         document = loaded;
         asset = next;
+        layoutChoices.Clear();
         Roots.ItemsSource = loaded.Roots;
         Roots.SelectedIndex = 0;
         previous?.Dispose();
@@ -126,7 +130,79 @@ public partial class UiLayoutEditor : Window
         Hierarchy.ItemsSource = Roots.SelectedItem is LayoutNode root ? new[] { root } : null;
         Hierarchy.UpdateLayout();
         if (Hierarchy.ItemContainerGenerator.ContainerFromIndex(0) is TreeViewItem item) item.IsExpanded = true;
+        LoadLayouts(Roots.SelectedItem as LayoutNode);
         Draw();
+    }
+
+    private void LoadLayouts(LayoutNode root)
+    {
+        updatingLayout = true;
+        try
+        {
+            Layouts.Items.Clear();
+            Layouts.Items.Add(new ComboBoxItem { Content = "All layers" });
+            Layouts.Items.Add(new ComboBoxItem { Content = "Custom layers", Visibility = Visibility.Collapsed });
+            if (root != null)
+                foreach (var view in UiLayoutPreset.Detect(root))
+                    Layouts.Items.Add(new ComboBoxItem { Content = view.Label, Tag = view });
+            Layouts.IsEnabled = root != null;
+            var choice = root == null ? default : layoutChoices.GetValueOrDefault(root);
+            Layouts.SelectedIndex = choice.Layout;
+            LoadTabs(choice.Tab);
+        }
+        finally { updatingLayout = false; }
+    }
+
+    private void LoadTabs(int index)
+    {
+        ActiveTab.ItemsSource = CurrentLayout?.Tabs.Select(pair => pair.Active.Name).ToArray();
+        TabOptions.Visibility = ActiveTab.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (ActiveTab.Items.Count != 0) ActiveTab.SelectedIndex = index;
+    }
+
+    private void LayoutChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingLayout || Roots.SelectedItem is not LayoutNode root) return;
+        updatingLayout = true;
+        try { LoadTabs(0); }
+        finally { updatingLayout = false; }
+        if (CurrentLayout is { } view)
+        {
+            view.Apply(root, 0);
+            RevealNode(view.Panel);
+        }
+        else root.SetShown(true);
+        layoutChoices[root] = (Layouts.SelectedIndex, 0);
+        RefreshVisibility();
+        if (CurrentLayout is { } preset && artwork.TryGetValue(preset.Layers[0], out var frame))
+            frame.BringIntoView();
+    }
+
+    private void ActiveTabChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (updatingLayout || ActiveTab.SelectedIndex < 0 || Roots.SelectedItem is not LayoutNode root) return;
+        CurrentLayout?.ShowTab(ActiveTab.SelectedIndex);
+        layoutChoices[root] = (Layouts.SelectedIndex, ActiveTab.SelectedIndex);
+        RefreshVisibility();
+    }
+
+    private void RevealNode(LayoutNode node)
+    {
+        var path = new Stack<LayoutNode>();
+        for (var current = node; current != null; current = current.Parent) path.Push(current);
+        ItemsControl parent = Hierarchy;
+        while (path.TryPop(out var step))
+        {
+            parent.UpdateLayout();
+            if (parent.ItemContainerGenerator.ContainerFromItem(step) is not TreeViewItem item) return;
+            if (path.Count != 0 || step == CurrentLayout?.Panel) item.IsExpanded = true;
+            if (path.Count == 0)
+            {
+                item.IsSelected = true;
+                item.BringIntoView();
+            }
+            parent = item;
+        }
     }
 
     private void PreviewChanged(object sender, SelectionChangedEventArgs e)
@@ -153,7 +229,34 @@ public partial class UiLayoutEditor : Window
         if (Roots.SelectedItem is LayoutNode root) ToggleVisibility(root);
     }
 
+    private void IsolateLayer(object sender, RoutedEventArgs e)
+    {
+        if (Roots.SelectedItem is not LayoutNode root || selected == null) return;
+        root.SetShown(false);
+        selected.SetShown(true);
+        MarkCustom(root);
+    }
+
     private void ToggleVisibility(LayoutNode node)
+    {
+        node.SetShown(node.IsShown != true);
+        if (Roots.SelectedItem is LayoutNode root) MarkCustom(root);
+    }
+
+    private void MarkCustom(LayoutNode root)
+    {
+        updatingLayout = true;
+        try
+        {
+            Layouts.SelectedIndex = root.IsShown == true ? 0 : 1;
+            layoutChoices[root] = (Layouts.SelectedIndex, 0);
+            LoadTabs(0);
+        }
+        finally { updatingLayout = false; }
+        RefreshVisibility();
+    }
+
+    private void RefreshVisibility()
     {
         if (dragStart != null)
         {
@@ -161,12 +264,6 @@ public partial class UiLayoutEditor : Window
             dragCorner = null;
             if (Surface.IsMouseCaptured) Surface.ReleaseMouseCapture();
         }
-        node.SetShown(node.IsShown != true);
-        RefreshVisibility();
-    }
-
-    private void RefreshVisibility()
-    {
         // Keep the original extents, stacking order and decoded images when isolating a layer.
         int visible = 0;
         foreach (var (layer, image) in artwork)
@@ -178,7 +275,9 @@ public partial class UiLayoutEditor : Window
         var root = Roots.SelectedItem as LayoutNode;
         ToggleAll.IsEnabled = root != null;
         ToggleAll.Content = root?.IsShown == true ? "Hide all" : "Show all";
-        Status.Text = $"{visible} of {artwork.Count} layers visible  •  {unavailable} unavailable  •  Dragging a button moves all its local states.";
+        string hint = CurrentLayout == null ? "Dragging a button moves all its local states."
+            : "Inferred from the IMG. Game code may place additional controls.";
+        Status.Text = $"{visible} of {artwork.Count} layers visible  •  {unavailable} unavailable  •  {hint}";
         RefreshSelection();
     }
 
@@ -198,7 +297,9 @@ public partial class UiLayoutEditor : Window
         unavailable = 0;
         if (Roots.SelectedItem is LayoutNode root)
         {
-            foreach (var layer in root.Layers().OrderBy(layer => layer.IsButton))
+            // The window draws its panels first, then controls. Preserve file order for equal z.
+            foreach (var layer in root.Layers().OrderBy(layer => layer.IsButton)
+                         .ThenBy(layer => layer.Preview(State)?.Depth ?? 0))
             {
                 var preview = layer.Preview(State);
                 if (preview?.Property is not WzCanvasProperty canvas) continue;
@@ -246,8 +347,9 @@ public partial class UiLayoutEditor : Window
         UndoButton.IsEnabled = document?.CanUndo == true;
         RedoButton.IsEnabled = document?.CanRedo == true;
         OriginX.IsEnabled = OriginY.IsEnabled = ApplyButton.IsEnabled = selected?.IsShown == true && document.CanMove(selected, State);
+        Isolate.IsEnabled = selected?.Parent != null;
         Selection.Text = selected?.Path ?? "Select a layer";
-        Bounds.Text = OriginX.Text = OriginY.Text = "";
+        Geometry.Text = Bounds.Text = OriginX.Text = OriginY.Text = "";
         foreach (var (layer, image) in artwork)
         {
             var origin = document.Origin(layer.Preview(State));
@@ -271,6 +373,8 @@ public partial class UiLayoutEditor : Window
         if (artwork.TryGetValue(selected, out var visual))
         {
             double x = Canvas.GetLeft(visual), y = Canvas.GetTop(visual);
+            Geometry.Text = $"X {x - anchorX:0}   Y {y - anchorY:0}   ·   {visual.Width} × {visual.Height} px" +
+                (preview.Depth is int z ? $"   ·   z {z}" : "");
             Outline(x, y, visual.Width, visual.Height, Brushes.Cyan);
             overlay.Children.Add(new Line { IsHitTestVisible = false, X1 = x, X2 = x, Y2 = Surface.Height, Stroke = Brushes.LightSkyBlue });
             overlay.Children.Add(new Line { IsHitTestVisible = false, Y1 = y, Y2 = y, X2 = Surface.Width, Stroke = Brushes.LightSkyBlue });
@@ -323,6 +427,7 @@ public partial class UiLayoutEditor : Window
             return;
         }
         selected = (e.OriginalSource as Image)?.Tag as LayoutNode;
+        if (selected != null) RevealNode(selected);
         RefreshSelection();
         if (ApplyButton.IsEnabled && CapturePointer()) dragStart = pointerPosition(e);
     }

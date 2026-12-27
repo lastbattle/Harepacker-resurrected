@@ -40,14 +40,16 @@
         <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Margin="12,7" TextWrapping="Wrap"/>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="255" MinWidth="190"/><ColumnDefinition Width="5"/><ColumnDefinition/>
+                <ColumnDefinition Width="275" MinWidth="220" MaxWidth="480"/><ColumnDefinition Width="5"/><ColumnDefinition/>
             </Grid.ColumnDefinitions>
             <DockPanel Margin="10,0,5,0">
                 <TextBlock DockPanel.Dock="Top" Text="Window or dialog" FontWeight="SemiBold" Margin="0,0,0,6"/>
                 <ComboBox DockPanel.Dock="Top" x:Name="Roots" DisplayMemberPath="Name" TextSearch.TextPath="Name"
+                          IsEditable="True" IsTextSearchEnabled="True" ToolTip="Type the start of a window name"
                           SelectionChanged="RootChanged" Margin="0,0,0,8"/>
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <TextBlock x:Name="Selection" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="Selection" TextWrapping="Wrap" FontWeight="SemiBold" MaxHeight="48" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                    <TextBlock x:Name="Geometry" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#385470"/>
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="Origin" Margin="0,0,6,0"/>
                         <TextBox x:Name="OriginX" Width="50" VerticalContentAlignment="Center" ToolTip="Origin X"/>
@@ -61,6 +63,8 @@
                     <Button DockPanel.Dock="Right" x:Name="ToggleAll" Content="Hide all" Click="ToggleAllLayers"
                             IsEnabled="False" Margin="0" Padding="10,3" MinWidth="76"
                             ToolTip="Show or hide every layer in this window or dialog"/>
+                    <Button DockPanel.Dock="Right" x:Name="Isolate" Content="Solo" Click="IsolateLayer"
+                            IsEnabled="False" Margin="0,0,5,0" Padding="9,3" ToolTip="Show only the selected layer or group"/>
                     <TextBlock Text="Layers" FontWeight="SemiBold"/>
                 </DockPanel>
                 <TreeView x:Name="Hierarchy" SelectedItemChanged="TreeChanged">
@@ -86,11 +90,22 @@
                 </TreeView>
             </DockPanel>
             <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch"/>
-            <ScrollViewer Grid.Column="2" Background="#1D2530" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <DockPanel Grid.Column="2">
+                <WrapPanel DockPanel.Dock="Top" Margin="8,0,8,8" VerticalAlignment="Center">
+                    <TextBlock Text="Layout" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="Layouts" Width="235" SelectionChanged="LayoutChanged" IsEnabled="False"
+                              ToolTip="Suggested panels from native backgrounds, offsets and tabs. Game code can change which controls appear."/>
+                    <StackPanel x:Name="TabOptions" Orientation="Horizontal" Visibility="Collapsed" Margin="12,0,0,0">
+                        <TextBlock Text="Active tab" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="ActiveTab" MinWidth="54" SelectionChanged="ActiveTabChanged"/>
+                    </StackPanel>
+                </WrapPanel>
+                <ScrollViewer Background="#1D2530" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Canvas x:Name="Surface" Background="#1D2530" HorizontalAlignment="Left" VerticalAlignment="Top"
                         Focusable="True" MouseLeftButtonDown="StartDrag" MouseMove="Drag" MouseLeftButtonUp="EndDrag"
                         LostMouseCapture="CancelDrag" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-            </ScrollViewer>
+                </ScrollViewer>
+            </DockPanel>
         </Grid>
     </DockPanel>
 </Window>

@@ -93,6 +93,13 @@ internal sealed class LayoutNode : INotifyPropertyChanged
     internal WzVectorProperty? Vector(string name) =>
         Property.GetChildOrDefault(name) as WzVectorProperty;
 
+    internal int? Depth => Property.GetChildOrDefault("z") switch
+    {
+        WzIntProperty number => number.Value,
+        WzShortProperty number => number.Value,
+        _ => null
+    };
+
     internal LayoutNode? Preview(ButtonState state)
     {
         if (!IsButton) return Property is WzCanvasProperty ? this : null;

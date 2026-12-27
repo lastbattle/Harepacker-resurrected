@@ -8,7 +8,21 @@ The image list comes from the current HaCreator data source. Select an IMG, clic
 
 Each window starts with all layers visible. Uncheck a layer to reveal and select artwork underneath it. A group checkbox controls its entire branch. A dash means only some children are visible. A button has one checkbox for all its states and animation frames.
 
-Click **Hide all** above the tree and check one layer to work on it alone. **Show all** restores the whole window. Hidden layers keep their positions and any edits, but cannot be dragged or edited until shown again. Visibility is remembered separately for each dialog while the image is open, including across state, zoom and frame changes. It does not affect undo, saved image data or the next time the image opens.
+Click **Solo** to isolate the selected layer or group. You can also click **Hide all** and check one or more layers. **Show all** restores the whole window. Hidden layers keep their positions and any edits, but cannot be dragged or edited until shown again. Visibility is remembered separately for each dialog while the image is open, including across state, zoom and frame changes. It does not affect undo, saved image data or the next time the image opens.
+
+## Suggested layouts
+
+**Layout** starts at **All layers**. Choose a panel by name and size to isolate its frame, positioned overlays, buttons and tab faces. **Active tab** switches the selected tab without stacking both faces. Changing a checkbox makes the selection custom. Click artwork to reveal the matching row in the tree. The inspector shows the top-left X and Y relative to the preview frame, pixel dimensions and the native z value when present.
+
+Examples from GMS v188 Tespia `UIWindow2.img` illustrate the mapping.
+
+| Window | Layout choices | How the preview is assembled |
+| --- | --- | --- |
+| Item | Standard 172 × 335, production 172 × 335, Full 594 × 363 | Each background family has numbered overlays. The standard second layer starts at (6, 23). Paired controls such as BtUpgrade3 and BtUpgrade4 belong to compact and full views respectively. |
+| Equip | character, pet, dragon and other panels | Each child with its own frame is a separate layout. The Kanna variant substitutes backgrnd3_Kanna while retaining the common base and second layer. |
+| Quest | list, quest_info, icon_info | The list pairs tab faces by index. The active face comes from enabled, the others from disabled. Each uses its own origin. |
+
+These are inferred previews. A frame named `backgrnd` identifies a panel. Numbered parts with authored offsets stack in native z order, followed by controls. Equal z values keep file order. The editor chooses the first positioned button at each shared location. It leaves unplaced sprites, templates, extra states and controls positioned by client code available in **All layers**. It never writes inferred positions. Legacy layouts with many zero origins can look sparse. The runtime references are [inventory loading](../../MapleGame.Runtime/Simulator/Loaders/UIWindowLoader.Inventory.cs), [tab construction](../../MapleGame.Runtime/Simulator/Loaders/UIWindowLoader.cs) and [inventory view switching](../../MapleGame.Runtime/Simulator/UI/Windows/InventoryUIBigBang.cs).
 
 ## Editing
 
