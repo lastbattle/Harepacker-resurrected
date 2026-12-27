@@ -28,6 +28,14 @@ namespace HaCreator.MapEditor.Input
         private MapleDrawableInfo currAddedInfo;
         private BoardItem currAddedObj;
         private TileInfo[] tileRandomList;
+        internal TilesDesign.TileAutoBrush AutoBrush { get; private set; }
+
+        internal void SetAutoBrush(TilesDesign.TileAutoBrush brush)
+        {
+            SelectionMode();
+            AutoBrush = brush;
+            state = MouseState.AutoTiles;
+        }
 
         public Mouse(Board board)
             : base(board, 0, 0)
@@ -244,6 +252,8 @@ namespace HaCreator.MapEditor.Input
         {
             lock (Board.ParentControl)
             {
+                AutoBrush?.Finish();
+                AutoBrush = null;
                 if (currAddedObj != null)
                 {
                     currAddedObj.RemoveItem(null);

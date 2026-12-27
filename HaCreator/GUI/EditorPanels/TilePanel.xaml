@@ -12,6 +12,7 @@
     <Grid Background="{StaticResource HareCanvasBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <Border Style="{StaticResource HareToolbarStyle}">
@@ -30,7 +31,12 @@
                         Click="TileBrowse_Click" Content="Manage…"/>
             </Grid>
         </Border>
-        <local:AssetGallery x:Name="tileImagesContainer" Grid.Row="1"
+        <WrapPanel Grid.Row="1" Margin="6,2,6,5">
+            <Button Content="Auto-Tile Brush" Click="StartBrush_Click" Margin="0,2,8,2"
+                    ToolTip="Drag to paint. Right-drag to erase brush cells. Escape returns to selection."/>
+            <CheckBox x:Name="brushSlopes" Content="Slopes" VerticalAlignment="Center" Margin="0,2,8,2"/>
+        </WrapPanel>
+        <local:AssetGallery x:Name="tileImagesContainer" Grid.Row="2"
                             ItemActivated="TileImagesContainer_ItemActivated"/>
     </Grid>
 </UserControl>

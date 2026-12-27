@@ -1,5 +1,6 @@
 using HaCreator.MapEditor;
 using HaCreator.MapEditor.Info;
+using HaCreator.MapEditor.TilesDesign;
 using HaCreator.MapEditor.UndoRedo;
 using HaCreator.Wz;
 using MapleLib.WzLib;
@@ -159,6 +160,28 @@ namespace HaCreator.GUI.EditorPanels
                         }
                     }
                 }
+            }
+        }
+
+        private void StartBrush_Click(object sender, RoutedEventArgs e)
+        {
+            if (hcsm?.MultiBoard.SelectedBoard is not Board board || !hcsm.MultiBoard.AssertLayerSelected()) return;
+            lock (hcsm.MultiBoard)
+            {
+                if (tileSetList.SelectedItem is not string set || board.SelectedLayer.tS is string current && current != set)
+                {
+                    MessageBox.Show("Select a tile set matching the active layer, or use an empty layer.", "Auto-Tile Brush");
+                    return;
+                }
+                var palette = TileAutoBrush.LoadPalette(set).ToArray();
+                if (palette.Length == 0)
+                {
+                    MessageBox.Show("This tile set has no supported terrain sprites.", "Auto-Tile Brush");
+                    return;
+                }
+                hcsm.EnterEditMode(ItemTypes.Tiles);
+                board.Mouse.SetAutoBrush(new TileAutoBrush(board, palette, brushSlopes.IsChecked == true));
+                hcsm.MultiBoard.Focus();
             }
         }
 

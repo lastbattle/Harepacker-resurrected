@@ -242,6 +242,11 @@ namespace HaCreator.MapEditor
             this.userObjs = new UserObjectsManager(this);
             this.SizeChanged += MultiBoard2_SizeChanged;
             this.DxContainer.Resize += DxContainer_Resize;
+            DxContainer.MouseCaptureChanged += (_, _) =>
+            {
+                if (!DxContainer.Capture)
+                    lock (this) selectedBoard?.Mouse.AutoBrush?.Finish();
+            };
         }
 
         /// <summary>
@@ -1148,6 +1153,7 @@ namespace HaCreator.MapEditor
         /// <param name="e"></param>
         private void DxContainer_MouseClick(object sender, System.Windows.Forms.MouseEventArgs e)
         {
+            if (selectedBoard?.Mouse.AutoBrush != null) return;
             // We only handle right click here because left click is handled more thoroughly by up-down handlers
             if (e.Button == System.Windows.Forms.MouseButtons.Right && RightMouseClick != null)
             {
@@ -1174,6 +1180,7 @@ namespace HaCreator.MapEditor
         /// <param name="e"></param>
         private void DxContainer_MouseDoubleClick(object sender, System.Windows.Forms.MouseEventArgs e)
         {
+            if (selectedBoard?.Mouse.AutoBrush != null) return;
             if (e.Button == System.Windows.Forms.MouseButtons.Left && MouseDoubleClick != null)
             {
                 Point realPosition = new Point(e.X, e.Y);
@@ -1222,6 +1229,12 @@ namespace HaCreator.MapEditor
             }
 
             selectedBoard.Mouse.IsDown = true;
+            if (selectedBoard.Mouse.AutoBrush is { } brush)
+            {
+                if (e.Button is System.Windows.Forms.MouseButtons.Left or System.Windows.Forms.MouseButtons.Right)
+                    lock (this) brush.Begin(new Point(selectedBoard.Mouse.X, selectedBoard.Mouse.Y), e.Button == System.Windows.Forms.MouseButtons.Right);
+                return;
+            }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseDown != null)
             {
                 bool selectedItemHigher;
@@ -1246,6 +1259,11 @@ namespace HaCreator.MapEditor
                 return;
 
             selectedBoard.Mouse.IsDown = false;
+            if (selectedBoard.Mouse.AutoBrush is { } brush)
+            {
+                lock (this) brush.Finish();
+                return;
+            }
             if (e.Button == System.Windows.Forms.MouseButtons.Left && LeftMouseUp != null)
             {
                 Point realPosition = new Point(e.X, e.Y);
@@ -1271,6 +1289,8 @@ namespace HaCreator.MapEditor
 
             lock (this)
             {
+                if (e.Control || e.KeyCode == System.Windows.Forms.Keys.Escape)
+                    selectedBoard.Mouse.AutoBrush?.Finish();
                 if (ShortcutKeyPressed != null)
                 {
                     bool ctrl = (System.Windows.Forms.Control.ModifierKeys & System.Windows.Forms.Keys.Control) == System.Windows.Forms.Keys.Control;
@@ -1313,6 +1333,7 @@ namespace HaCreator.MapEditor
                     Point oldPos = new Point(selectedBoard.Mouse.X, selectedBoard.Mouse.Y);
                     Point newPos = new Point(PhysicalToVirtual(realPosition.X, selectedBoard.CenterPoint.X, selectedBoard.hScroll, 0, zoom), PhysicalToVirtual(realPosition.Y, selectedBoard.CenterPoint.Y, selectedBoard.vScroll, 0, zoom));
                     selectedBoard.Mouse.Move(newPos.X, newPos.Y);
+                    selectedBoard.Mouse.AutoBrush?.Continue(newPos);
 
                     if (MouseMoved != null)
                         MouseMoved.Invoke(selectedBoard, oldPos, newPos, new Point(realPosition.X, realPosition.Y));
