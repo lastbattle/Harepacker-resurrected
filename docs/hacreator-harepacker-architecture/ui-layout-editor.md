@@ -1,6 +1,8 @@
 # UI Layout Editor
 
-Choose **Tools → UI Layout Editor** or **Map → UI Layout Editor**. The image list comes from the current HaCreator data source. Select an IMG, click **Open**, then choose a top-level window or dialog. The tree includes canvas nodes, button states and groups containing bounds. Use the tree to reach layers that overlap.
+Choose **Editors → UI Layout Editor**. The compact Editors menu groups all seven workspaces so the preview controls stay visible. The Map and Tools shortcuts still work. Hover over a shortened map name for its full title.
+
+The image list comes from the current HaCreator data source. Select an IMG, click **Open**, then choose a top-level window or dialog. The tree includes canvas nodes, button states and groups containing bounds. Use the tree to reach layers that overlap.
 
 - Drag a canvas or button, or click it and use the arrow keys. Shift moves ten pixels at a time. Escape cancels a drag. Enter an exact native origin and click **Apply** for numeric placement.
 - The preview positions each canvas at the frame's top-left anchor minus its native origin. Moving artwork to the right decreases origin X. The cyan outline and guides mark the selected artwork. Drag the amber handles to adjust existing `lt` and `rb` corners independently. These coordinates may have separate meaning in the client, so moving artwork leaves them alone.
