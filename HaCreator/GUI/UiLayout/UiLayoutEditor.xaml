@@ -19,8 +19,8 @@
     <DockPanel>
         <WrapPanel DockPanel.Dock="Top" Margin="10">
             <TextBlock Text="UI" Margin="0,0,7,0" FontWeight="Bold"/>
-            <ComboBox x:Name="Assets" Width="218" DisplayMemberPath="ImageName" TextSearch.TextPath="ImageName"/>
-            <Button Content="Open" Click="OpenAsset"/>
+            <ComboBox x:Name="Assets" Width="218" DisplayMemberPath="ImageName" TextSearch.TextPath="ImageName"
+                      SelectionChanged="AssetChanged" ToolTip="Select a UI image to load it" Margin="0,0,5,0"/>
             <Button x:Name="SaveButton" Content="Save" Click="Save" ToolTip="Save to the active data source (Ctrl+S)"/>
             <Button x:Name="UndoButton" Content="Undo" Click="Undo" ToolTip="Ctrl+Z"/>
             <Button x:Name="RedoButton" Content="Redo" Click="Redo" ToolTip="Ctrl+Y"/>

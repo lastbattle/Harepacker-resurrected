@@ -153,9 +153,9 @@ public sealed class UiLayoutDocumentTests
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
                 ShowActivated = false, ShowInTaskbar = false
             };
-            editor.Show();
             Assert.False(editor.ToggleAll.IsEnabled);
             editor.ShowDocument(asset, document);
+            editor.Show();
             var tree = editor.Hierarchy;
             tree.UpdateLayout();
             foreach (string name in new[] { "Dialog", "controls", "ok" })
@@ -318,6 +318,98 @@ public sealed class UiLayoutDocumentTests
     }
 
     [Fact]
+    public void SelectingAnImageLoadsItAndRollsBackCanceledOrFailedSwitches()
+    {
+        string root = Directory.CreateTempSubdirectory("HaCreatorAutoOpen_").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "UI"));
+            AnimationAssetDescriptor Fixture(string name, string dialog)
+            {
+                using var image = new WzImage(name);
+                var box = new WzSubProperty(dialog);
+                box.AddProperty(new WzVectorProperty("lt", 5, 10));
+                box.AddProperty(new WzVectorProperty("rb", 15, 20));
+                image.AddProperty(box);
+                MapleLib.WzLib.Serializer.WzImgSerializer.CreateForImgExtraction()
+                    .SerializeImage(image, Path.Combine(root, "UI", name));
+                return new AnimationAssetDescriptor { ImageName = name, Category = "UI" };
+            }
+            var other = Fixture("Basic.img", "Other");
+            var preferred = Fixture("UIWindow2.img", "Inventory");
+            var invalid = Fixture("Broken.img", "Broken");
+            File.WriteAllBytes(Path.Combine(root, "UI", invalid.ImageName), [0]);
+            using var source = new ImgFileSystemDataSource(root);
+            RunOnSta(() =>
+            {
+                var cursor = new WpfPoint(5, 10);
+                var prompts = new List<MessageBoxButton>();
+                MessageBoxResult choice = MessageBoxResult.Cancel;
+                var editor = new UiLayoutEditor([other, preferred, invalid], source, _ => cursor, (_, buttons, _) =>
+                {
+                    prompts.Add(buttons);
+                    return buttons == MessageBoxButton.OK ? MessageBoxResult.OK : choice;
+                })
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
+                    ShowActivated = false, ShowInTaskbar = false
+                };
+                editor.Show();
+                editor.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.Same(preferred, editor.Assets.SelectedItem);
+                var first = Assert.IsType<LayoutNode>(editor.Roots.SelectedItem);
+                Assert.Equal("Inventory", first.Name);
+                Assert.DoesNotContain(Visuals<Button>(editor), b => Equals("Open", b.Content));
+                editor.Hierarchy.RaiseEvent(new RoutedPropertyChangedEventArgs<object>(
+                    null!, first, TreeView.SelectedItemChangedEvent));
+                var handle = editor.Surface.Children.OfType<Canvas>().Single().Children
+                    .OfType<System.Windows.Shapes.Rectangle>().Single(r => Equals(r.Tag, "lt"));
+                Drag(editor, handle, () => cursor = new WpfPoint(8, 11));
+                Assert.True(editor.SaveButton.IsEnabled);
+                editor.Assets.SelectedItem = other;
+                Assert.Same(preferred, editor.Assets.SelectedItem);
+                Assert.Same(first, editor.Roots.SelectedItem);
+                Assert.True(editor.UndoButton.IsEnabled);
+                Assert.Equal(MessageBoxButton.YesNoCancel, Assert.Single(prompts));
+                choice = MessageBoxResult.No;
+                editor.Assets.SelectedItem = invalid;
+                Assert.Same(preferred, editor.Assets.SelectedItem);
+                Assert.Same(first, editor.Roots.SelectedItem);
+                Assert.True(editor.SaveButton.IsEnabled);
+                Assert.Equal(MessageBoxButton.OK, prompts.Last());
+                choice = MessageBoxResult.Yes;
+                string file = Path.Combine(root, "UI", preferred.ImageName);
+                var timestamp = File.GetLastWriteTimeUtc(file);
+                File.SetLastWriteTimeUtc(file, timestamp.AddMinutes(1));
+                editor.Assets.SelectedItem = other;
+                Assert.Equal(MessageBoxButton.OK, prompts.Last());
+                Assert.Same(preferred, editor.Assets.SelectedItem);
+                Assert.Same(first, editor.Roots.SelectedItem);
+                Assert.True(editor.SaveButton.IsEnabled);
+                File.SetLastWriteTimeUtc(file, timestamp);
+                editor.Assets.SelectedItem = other;
+                Assert.Same(other, editor.Assets.SelectedItem);
+                Assert.Equal("Other", Assert.IsType<LayoutNode>(editor.Roots.SelectedItem).Name);
+                Assert.False(editor.SaveButton.IsEnabled);
+                editor.Assets.SelectedItem = preferred;
+                Assert.Equal(new Point(8, 11), Assert.IsType<LayoutNode>(editor.Roots.SelectedItem).Vector("lt")!.Pos);
+                editor.Close();
+                var fallback = new UiLayoutEditor([other], source)
+                {
+                    WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
+                    ShowActivated = false, ShowInTaskbar = false
+                };
+                fallback.Show();
+                fallback.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                Assert.Same(other, fallback.Assets.SelectedItem);
+                Assert.Equal("Other", Assert.IsType<LayoutNode>(fallback.Roots.SelectedItem).Name);
+                fallback.Close();
+            });
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void SwitchingAndClosingReleasePrivatelyLoadedImageReaders()
     {
         string root = Directory.CreateTempSubdirectory("HaCreatorLayout_").FullName;
@@ -372,25 +464,32 @@ public sealed class UiLayoutDocumentTests
         using var source = new ImgFileSystemDataSource(input);
         RunOnSta(() =>
         {
-            using var document = UiLayoutDocument.OpenImg(source, "UIWindow2.img");
-            var asset = new AnimationAssetDescriptor { ImageName = document.Image.Name, Category = "UI" };
-            var editor = new UiLayoutEditor([asset], source)
+            var asset = new AnimationAssetDescriptor { ImageName = "UIWindow2.img", Category = "UI" };
+            var errors = new List<string>();
+            var editor = new UiLayoutEditor([asset], source, message: (text, _, _) =>
+            {
+                errors.Add(text);
+                return MessageBoxResult.OK;
+            })
             {
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000,
                 ShowActivated = false, ShowInTaskbar = false
             };
             editor.Show();
-            editor.ShowDocument(asset, document);
+            editor.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Assert.Empty(errors);
+            var roots = editor.Roots.Items.Cast<LayoutNode>().ToArray();
+            Assert.NotEmpty(roots);
             void Choose(string root, string layout)
             {
-                editor.Roots.SelectedItem = document.Roots.Single(r => r.Name == root);
+                editor.Roots.SelectedItem = roots.Single(r => r.Name == root);
                 editor.Layouts.SelectedItem = editor.Layouts.Items.Cast<ComboBoxItem>()
                     .Single(i => i.Tag is UiLayoutPreset view && view.Label.StartsWith(layout + "  ·"));
                 editor.UpdateLayout();
             }
             Dictionary<string, WpfImage> Visible() => editor.Surface.Children.OfType<WpfImage>()
                 .Where(i => i.Visibility == Visibility.Visible).ToDictionary(i => ((LayoutNode)i.Tag).Path);
-            if (document.Roots.Any(r => r.Name == "Equip" && r.Children.Any(c => c.Name == "character")))
+            if (roots.Any(r => r.Name == "Equip" && r.Children.Any(c => c.Name == "character")))
             {
                 Choose("Equip", "character");
                 var character = Visible();
@@ -407,7 +506,7 @@ public sealed class UiLayoutDocumentTests
                 Assert.All(Visible().Keys, path => Assert.StartsWith("Equip/pet/", path));
                 Assert.Contains("Equip/pet/backgrnd", Visible().Keys);
             }
-            if (document.Roots.Any(r => r.Name == "Item" && r.Children.Any(c => c.Name == "productionBackgrnd")))
+            if (roots.Any(r => r.Name == "Item" && r.Children.Any(c => c.Name == "productionBackgrnd")))
             {
                 Choose("Item", "Item");
                 var compact = Visible();
@@ -431,7 +530,7 @@ public sealed class UiLayoutDocumentTests
                 Assert.Contains("X 71", editor.Geometry.Text);
                 Assert.Contains("z 3", editor.Geometry.Text);
                 Choose("Equip", "pet");
-                editor.Roots.SelectedItem = document.Roots.Single(r => r.Name == "Item");
+                editor.Roots.SelectedItem = roots.Single(r => r.Name == "Item");
                 Assert.Equal(2, editor.ActiveTab.SelectedIndex);
                 Assert.Contains("Item/Tab/enabled/2", Visible().Keys);
                 Choose("Item", "Item / Full");
@@ -445,8 +544,8 @@ public sealed class UiLayoutDocumentTests
                 Assert.Contains("Item/FullBackgrnd", Visible().Keys);
                 Assert.Contains("Item/backgrnd", Visible().Keys);
             }
-            Assert.False(document.Dirty);
-            Assert.False(document.CanUndo);
+            Assert.False(editor.SaveButton.IsEnabled);
+            Assert.False(editor.UndoButton.IsEnabled);
             editor.Close();
         });
     }

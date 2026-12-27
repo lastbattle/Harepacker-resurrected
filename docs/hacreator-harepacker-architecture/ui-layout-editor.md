@@ -2,7 +2,7 @@
 
 Choose **Editors → UI Layout Editor**. The compact Editors menu groups all seven workspaces so the preview controls stay visible. The Map and Tools shortcuts still work. Hover over a shortened map name for its full title.
 
-The image list comes from the current HaCreator data source. Select an IMG, click **Open**, then choose a top-level window or dialog. The tree includes canvas nodes, button states and groups containing bounds. Use the tree to reach layers that overlap.
+The editor loads `UIWindow2.img` automatically when available, otherwise the first image in the current data source. Selecting another IMG loads it immediately. If you cancel the save prompt or the new image cannot be loaded, the selector returns to your current image. Choose a top-level window or dialog by name. The tree includes canvas nodes, button states and groups containing bounds. Use the tree to reach layers that overlap.
 
 ## Layer visibility
 

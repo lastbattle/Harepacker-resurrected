@@ -21,6 +21,7 @@ public partial class UiLayoutEditor : Window
     private readonly AnimationAssetRepository repository = new();
     private readonly IDataSource dataSource;
     private readonly Func<MouseEventArgs, Point> pointerPosition;
+    private readonly Func<string, MessageBoxButton, MessageBoxImage, MessageBoxResult> showMessage;
     private readonly Dictionary<LayoutNode, Image> artwork = [];
     private readonly Dictionary<LayoutNode, (int Layout, int Tab)> layoutChoices = [];
     private bool updatingLayout;
@@ -40,24 +41,31 @@ public partial class UiLayoutEditor : Window
     public UiLayoutEditor() : this(new AnimationAssetRepository().GetAssets(AnimationAssetKind.UI), Program.DataSource) { }
 
     internal UiLayoutEditor(IReadOnlyList<AnimationAssetDescriptor> assets, IDataSource source,
-        Func<MouseEventArgs, Point> position = null)
+        Func<MouseEventArgs, Point> position = null,
+        Func<string, MessageBoxButton, MessageBoxImage, MessageBoxResult> message = null)
     {
         InitializeComponent();
         dataSource = source;
+        showMessage = message ?? ((text, buttons, icon) => MessageBox.Show(this, text, Title, buttons, icon));
         pointerPosition = position ?? (e => e.GetPosition(Surface));
         States.ItemsSource = Enum.GetValues<ButtonState>();
         States.SelectedIndex = 0;
         Assets.ItemsSource = assets;
-        Assets.SelectedItem = assets.FirstOrDefault(a => a.ImageName == "UIWindow2.img") ?? assets.FirstOrDefault();
+        Loaded += (_, _) =>
+        {
+            if (document == null)
+                Assets.SelectedItem = assets.FirstOrDefault(a => a.ImageName == "UIWindow2.img") ?? assets.FirstOrDefault();
+        };
         RefreshSelection();
-        Status.Text = assets.Count == 0 ? "No UI images found in the current data source." : "Choose a UI image and click Open.";
+        Status.Text = assets.Count == 0 ? "No UI images found in the current data source." : "Select a UI image.";
     }
 
-    private void OpenAsset(object sender, RoutedEventArgs e)
+    private void AssetChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Assets.SelectedItem is not AnimationAssetDescriptor next || !ConfirmClose()) return;
+        if (Assets.SelectedItem is not AnimationAssetDescriptor next || next == asset) return;
         try
         {
+            if (!ConfirmClose()) return;
             var imgSource = dataSource as ImgFileSystemDataSource ?? (dataSource as HybridDataSource)?.ImgSource;
             var loaded = imgSource != null && imgSource.ImageExists("UI", next.LookupName)
                 ? UiLayoutDocument.OpenImg(imgSource, next.LookupName)
@@ -65,6 +73,11 @@ public partial class UiLayoutEditor : Window
             ShowDocument(next, loaded);
         }
         catch (Exception ex) { Report(ex); }
+        finally
+        {
+            // A canceled prompt, failed save or unreadable image leaves the old document active.
+            if (next != asset) Assets.SelectedItem = asset;
+        }
     }
 
     internal void ShowDocument(AnimationAssetDescriptor next, UiLayoutDocument loaded)
@@ -72,6 +85,7 @@ public partial class UiLayoutEditor : Window
         var previous = document;
         document = loaded;
         asset = next;
+        Assets.SelectedItem = next;
         layoutChoices.Clear();
         Roots.ItemsSource = loaded.Roots;
         Roots.SelectedIndex = 0;
@@ -86,7 +100,7 @@ public partial class UiLayoutEditor : Window
     private bool ConfirmClose()
     {
         if (document?.Dirty != true) return true;
-        return MessageBox.Show(this, $"Save edits to {asset.ImageName}?", Title,
+        return showMessage($"Save edits to {asset.ImageName}?",
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch
         {
             MessageBoxResult.Yes => SaveDocument(),
@@ -102,7 +116,7 @@ public partial class UiLayoutEditor : Window
     }
 
     private void OnClosing(object sender, CancelEventArgs e) => e.Cancel = !ConfirmClose();
-    private void Report(Exception ex) => MessageBox.Show(this, ex.Message, "UI Layout Editor", MessageBoxButton.OK, MessageBoxImage.Error);
+    private void Report(Exception ex) => showMessage(ex.Message, MessageBoxButton.OK, MessageBoxImage.Error);
     private void Save(object sender, RoutedEventArgs e) => SaveDocument();
 
     private bool SaveDocument()
